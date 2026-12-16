@@ -35,6 +35,7 @@ function instalar() {
     ]);
   }
   sembrarObjetivos_();
+  crearFormulario();
   instalarRecordatorios();
 }
 
@@ -155,6 +156,58 @@ function instalarRecordatorios() {
   ScriptApp.newTrigger('recordatorioCheckin').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(15).create();
   ScriptApp.newTrigger('resumenLunes').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
   ScriptApp.newTrigger('controlMensual').timeBased().everyDays(1).atHour(9).create();
+  var fid = PropertiesService.getScriptProperties().getProperty('form_id');
+  if (fid) ScriptApp.newTrigger('alRecibirPedido').forForm(FormApp.openById(fid)).onFormSubmit().create();
+}
+
+/* ---------- Formulario de pedidos ---------- */
+
+var F = {
+  titulo: '¿Qué necesitás?',
+  marca: 'Marca',
+  tipo: 'Tipo de pieza',
+  solicitante: 'Tu nombre y área',
+  vence: '¿Para cuándo lo necesitás?',
+  detalle: 'Detalle del pedido',
+  links: 'Links a textos, fotos o referencias'
+};
+
+function crearFormulario() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('form_id')) return;
+  var form = FormApp.create('Pedidos a Diseño · Creativity Group');
+  form.setDescription('Todo pedido de diseño entra por acá. Lo recibe Thiago y lo ve en su tablero de trabajo. ' +
+    'Cuanto más completo el detalle (textos finales, medidas, dónde se va a usar), más rápido sale.');
+  form.setConfirmationMessage('¡Listo! Tu pedido ya está en el tablero de Diseño.');
+  try { form.setRequireLogin(false); } catch (e) {}
+  form.setCollectEmail(false);
+  form.addTextItem().setTitle(F.titulo).setHelpText('Ej.: placa para LinkedIn por el Día del Médico').setRequired(true);
+  form.addListItem().setTitle(F.marca).setChoiceValues(['Creativity Group', 'Infinity Pharma', 'Innovate Pharma', 'Prodigy Lots', 'Comunicación interna', 'Marca empleadora', 'Otra']).setRequired(true);
+  form.addListItem().setTitle(F.tipo).setChoiceValues(['Pieza gráfica', 'Mail', 'Pantalla', 'Presentación', 'Kit de marca', 'Redes', 'Video', 'Otro']).setRequired(true);
+  form.addTextItem().setTitle(F.solicitante).setRequired(true);
+  form.addDateItem().setTitle(F.vence).setRequired(true);
+  form.addParagraphTextItem().setTitle(F.detalle).setHelpText('Textos, medidas o formato, dónde se publica y cualquier dato que Thiago necesite.').setRequired(true);
+  form.addTextItem().setTitle(F.links);
+  props.setProperty('form_id', form.getId());
+  escribirFila_(hoja_('Config'), 'Config', { clave: 'url_formulario', valor: form.getPublishedUrl() }, 'clave');
+  escribirFila_(hoja_('Config'), 'Config', { clave: 'editar_formulario', valor: form.getEditUrl() }, 'clave');
+}
+
+function alRecibirPedido(e) {
+  var r = {};
+  e.response.getItemResponses().forEach(function (ir) { r[ir.getItem().getTitle()] = ir.getResponse(); });
+  var det = (r[F.detalle] || '') + (r[F.links] ? '\n\nLinks: ' + r[F.links] : '');
+  var t = guardarTarea({
+    titulo: r[F.titulo] || 'Pedido sin título', marca: r[F.marca] || 'Otra', tipo: r[F.tipo] || 'Otro',
+    solicitante: r[F.solicitante] || '', vence: r[F.vence] || '', prioridad: 'Normal', estado: 'Pedido',
+    detalle: det, objetivo: false
+  });
+  var c = cfg_();
+  if (c.email_disenador) {
+    mail_(c.email_disenador, 'Nuevo pedido: ' + t.titulo,
+      'Entró un pedido por el formulario.\n\n' + t.titulo + ' (' + t.marca + ' · ' + t.tipo + ')\nPide: ' + t.solicitante +
+      '\nPara: ' + t.vence + '\n\n' + det + '\n\nYa está en tu tablero: ' + (c.url_panel || ''));
+  }
 }
 
 function recordatorioCheckin() {
