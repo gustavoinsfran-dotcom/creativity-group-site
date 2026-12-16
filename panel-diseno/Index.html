@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Panel de Diseño · Creativity Group</title>
@@ -258,7 +257,7 @@ function render() { kpis(); miDia(); tablero(); objetivo(); checkins(); reporte(
 
 function kpis() {
   const ab = D.tareas.filter(t => t.estado !== 'Hecho');
-  const ven = ab.filter(t => t.vence && t.vence < hoy());
+  const ven = ab.filter(t => t.estado !== 'En revisión' && t.vence && t.vence < hoy());
   const m = mesActual();
   const hechas = D.tareas.filter(t => (t.hechoEn||'').startsWith(m));
   const obj = D.objetivos.filter(o => o.mes === m && o.orden !== '0');
@@ -281,7 +280,7 @@ function tablero() {
     if (e === 'Hecho') lista = lista.filter(t => (t.hechoEn||'') >= m);
     lista.sort((a,b) => (a.vence||'9').localeCompare(b.vence||'9'));
     return `<div class="col"><h3>${e}<span>${lista.length}</span></h3>${lista.map(t => {
-      const late = e !== 'Hecho' && t.vence && t.vence < hoy();
+      const late = e !== 'Hecho' && e !== 'En revisión' && t.vence && t.vence < hoy();
       return `<div class="card${late?' late':''}">
         <h4>${t.objetivo ? '★ ' : ''}${esc(t.titulo)}</h4>
         <div class="meta"><span class="chip" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span>${esc(t.tipo)} · ${esc(t.solicitante)}${t.prioridad==='Alta'||t.prioridad==='Urgente'?' · <b style="color:var(--red)">'+esc(t.prioridad)+'</b>':''}</div>
@@ -324,11 +323,11 @@ function miDia() {
   const curso = ab.filter(t => t.estado === 'En curso').sort((a,b) => (a.vence||'9').localeCompare(b.vence||'9'));
   const resto = ab.filter(t => t.estado === 'Pedido').sort((a,b) => (a.vence||'9').localeCompare(b.vence||'9') || (a.prioridad==='Alta'?-1:1));
   const rev = ab.filter(t => t.estado === 'En revisión');
-  const venc = ab.filter(t => t.vence && t.vence < h);
+  const venc = ab.filter(t => t.estado !== 'En revisión' && t.vence && t.vence < h);
   const al = [];
   if (venc.length) al.push(['bad', `Tenés ${venc.length} ${venc.length===1?'pedido vencido':'pedidos vencidos'}. Resolvelos primero o avisá a quien lo pidió.`, '']);
   const ckSemana = D.checkins.some(c => c.semana === semanaDe(h));
-  if ((dow === 4 || dow === 5) && !ckSemana) al.push(['', 'Hoy cerrás la semana: cargá tu check-in, son tres líneas.', '<button data-ir="checkin">Hacer check-in</button>']);
+  if ((dow === 4 || dow === 5) && !ckSemana) al.push(['', (dow === 4 ? 'Mañana cerrás la semana: ya podés cargar tu check-in, son tres líneas.' : 'Hoy cerrás la semana: cargá tu check-in, son tres líneas.'), '<button data-ir="checkin">Hacer check-in</button>']);
   const mr = mesReporteDefault(), rep = D.reportes.find(r => r.mes === mr);
   if (dia <= 5 && !(rep && rep.entregado)) al.push([dia >= 4 ? 'bad' : '', `El reporte de ${nomMes(mr)} vence el día 5.`, '<button data-ir="reporte">Armar reporte</button>']);
   if (curso.length > 2) al.push(['', `Tenés ${curso.length} cosas en curso. Terminá una antes de empezar otra.`, '']);
@@ -424,9 +423,10 @@ function mesReporteDefault() {
 function metricas(m) {
   const rec = D.tareas.filter(t => (t.creado||'').startsWith(m));
   const hechas = D.tareas.filter(t => (t.hechoEn||'').startsWith(m));
-  const aTiempo = hechas.filter(t => !t.vence || t.hechoEn <= t.vence);
-  const finMes = m + '-31';
-  const venc = D.tareas.filter(t => t.vence && t.vence <= finMes && t.vence.startsWith(m) && (!t.hechoEn || t.hechoEn > t.vence));
+  const ent = t => t.entregadoEn || t.hechoEn || '';
+  const aTiempo = hechas.filter(t => !t.vence || ent(t) <= t.vence);
+  const corte = (m + '-31') < hoy() ? m + '-31' : hoy();
+  const venc = D.tareas.filter(t => t.vence && t.vence.startsWith(m) && t.vence < corte && (!ent(t) || ent(t) > t.vence));
   const obj = D.objetivos.filter(o => o.mes === m && o.orden !== '0');
   const objOk = obj.filter(o => o.hecho).length;
   const porMarca = {};
@@ -489,8 +489,10 @@ function guardar(t) {
   return call('guardarTarea', t).then(n => { if (i >= 0) D.tareas[i] = n; else D.tareas.push(n); render(); msg('Guardado'); });
 }
 
+let VISTA = 'hoy';
+function ir(v) { VISTA = v; vista(); window.scrollTo(0, 0); }
 function vista() {
-  const v = (location.hash || '#hoy').slice(1);
+  const v = VISTA;
   const ok = ['hoy','tablero','objetivo','checkin','reporte'].includes(v) ? v : 'hoy';
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.id !== 'v-'+ok));
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === ok));
@@ -560,7 +562,7 @@ $('rPunt').onsubmit = e => {
 };
 $('v-hoy').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.ir) location.hash = '#' + b.dataset.ir;
+  if (b.dataset.ir) ir(b.dataset.ir);
   if (b.dataset.to) { const t = Object.assign({}, D.tareas.find(t => t.id === b.dataset.to)); t.estado = b.dataset.e; guardar(t); }
 };
 $('hCopiar').onclick = () => navigator.clipboard.writeText($('hFormUrl').value).then(() => msg('Link copiado'), () => { $('hFormUrl').select(); msg('Copialo con Ctrl+C'); });
@@ -585,7 +587,7 @@ const PASOS = [
 let paso = 0;
 function mostrarPaso() {
   const p = PASOS[paso];
-  if (p.v && location.hash !== '#' + p.v) { location.hash = '#' + p.v; vista(); }
+  if (p.v && VISTA !== p.v) ir(p.v);
   const hole = $('tourHole'), tip = $('tourTip');
   $('tourTit').textContent = p.t; $('tourTxt').textContent = p.x;
   $('tourDots').textContent = (paso+1) + ' de ' + PASOS.length;
@@ -610,7 +612,7 @@ function mostrarPaso() {
 function tour(on) {
   $('tour').style.display = on ? 'block' : 'none';
   if (on) { paso = 0; mostrarPaso(); $('tourNext').focus(); }
-  else { try { localStorage.setItem('pd_tour_v2', '1'); } catch (e) {} location.hash = '#hoy'; }
+  else { try { localStorage.setItem('pd_tour_v2', '1'); } catch (e) {} ir('hoy'); }
 }
 $('tourNext').onclick = () => { if (paso < PASOS.length-1) { paso++; mostrarPaso(); } else tour(false); };
 $('tourPrev').onclick = () => { if (paso > 0) { paso--; mostrarPaso(); } };
@@ -619,7 +621,10 @@ $('ayuda').onclick = () => tour(true);
 addEventListener('resize', () => { if ($('tour').style.display === 'block') mostrarPaso(); });
 addEventListener('keydown', e => { if ($('tour').style.display === 'block' && e.key === 'Escape') tour(false); });
 
-window.addEventListener('hashchange', vista);
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]'); if (!a) return;
+  e.preventDefault(); ir(a.getAttribute('href').slice(1));
+}, true);
 vista();
 cargar().then(() => { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 400); });
 }

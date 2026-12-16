@@ -387,7 +387,7 @@ function resumenLunes() {
   if (!c.email_lider) return;
   var t = leer_('Tareas'), hoy = hoy_();
   var abiertas = t.filter(function (x) { return x.estado !== 'Hecho'; });
-  var vencidas = abiertas.filter(function (x) { return x.vence && x.vence < hoy; });
+  var vencidas = abiertas.filter(function (x) { return x.estado !== 'En revisión' && x.vence && x.vence < hoy; });
   var hace7 = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), tz_(), 'yyyy-MM-dd');
   var hechas = t.filter(function (x) { return x.hechoEn && x.hechoEn >= hace7; });
   var nuevas = t.filter(function (x) { return x.creado >= hace7; });
