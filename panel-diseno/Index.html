@@ -19,7 +19,7 @@ header{background:var(--ink);color:#fff;padding:18px clamp(14px,4vw,40px) 0}
 .kpi b{display:block;font-size:24px;line-height:1}.kpi span{font-size:12px;color:#BCA1DF}
 .kpi.bad b{color:#FF8A9B}
 nav{display:flex;gap:4px;margin-top:16px;overflow-x:auto}
-nav a{flex:none;color:#D9D2EE;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:500;white-space:nowrap}
+nav a{flex:none;color:#D9D2EE;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:500;white-space:nowrap;cursor:pointer}
 nav a.on{background:var(--bg);color:var(--ink)}
 main{padding:20px clamp(14px,4vw,40px) 60px;max-width:1400px;margin:0 auto}
 .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
@@ -121,11 +121,11 @@ dialog::backdrop{background:#2B234099}
     <div class="kpis" id="kpis"></div><button class="help" id="ayuda" aria-label="Ver el recorrido de ayuda" title="Ver el recorrido">?</button>
   </div>
   <nav id="nav">
-    <a href="#hoy" data-v="hoy">Mi día</a>
-    <a href="#tablero" data-v="tablero">Tablero</a>
-    <a href="#objetivo" data-v="objetivo">Objetivo del mes</a>
-    <a href="#checkin" data-v="checkin">Check-in semanal</a>
-    <a href="#reporte" data-v="reporte">Reporte mensual</a>
+    <a role="button" tabindex="0" data-v="hoy">Mi día</a>
+    <a role="button" tabindex="0" data-v="tablero">Tablero</a>
+    <a role="button" tabindex="0" data-v="objetivo">Objetivo del mes</a>
+    <a role="button" tabindex="0" data-v="checkin">Check-in semanal</a>
+    <a role="button" tabindex="0" data-v="reporte">Reporte mensual</a>
   </nav>
 </header>
 <main>
@@ -226,6 +226,12 @@ dialog::backdrop{background:#2B234099}
 <div class="msg" id="msg"></div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTit"><div class="hole" id="tourHole"></div><div class="tip" id="tourTip"><h3 id="tourTit"></h3><p id="tourTxt"></p><div class="pie"><button class="ghost" id="tourSkip">Saltar</button><span class="dots" id="tourDots"></span><span><button class="sec" id="tourPrev">Atrás</button> <button id="tourNext">Siguiente</button></span></div></div></div>
 <script>
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-v], a[data-ir]'); if (!a) return;
+  e.preventDefault(); ir(a.dataset.v || a.dataset.ir);
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('a[data-v], a[data-ir]')) e.target.click(); });
+
 {
 const MARCAS = {'Creativity Group':'#92278F','Infinity Pharma':'#3E56B0','Innovate Pharma':'#0D8A62','Prodigy Lots':'#F79433','Comunicación interna':'#5A4BB8','Marca empleadora':'#D93B54','Otra':'#6E6785'};
 const TIPOS = ['Pieza gráfica','Mail','Pantalla','Presentación','Kit de marca','Video','Otro'];
@@ -341,7 +347,7 @@ function miDia() {
     : '<p class="hint">No tenés nada en curso. Elegí lo primero de la lista de abajo y tocá "Empezar".</p>');
   $('hProx').innerHTML = `<h3>Lo próximo</h3><p class="hint" style="margin-bottom:6px">Ordenado por fecha de entrega. Arrancá siempre por arriba.</p>` +
     (resto.slice(0,6).map(t => filaTarea(t, `<button data-to="${esc(t.id)}" data-e="En curso">Empezar</button>`)).join('') || '<p class="hint">No hay pedidos pendientes.</p>') +
-    (resto.length > 6 ? `<p class="hint"><a href="#tablero">Ver los ${resto.length} en el tablero</a></p>` : '') +
+    (resto.length > 6 ? `<p class="hint"><a role="button" tabindex="0" data-ir="tablero">Ver los ${resto.length} en el tablero</a></p>` : '') +
     (rev.length ? `<p class="hint" style="margin-top:10px">En revisión, esperando respuesta: ${rev.map(t => esc(t.titulo)).join(' · ')}</p>` : '');
   const m = mesActual(), its = D.objetivos.filter(o => o.mes === m).sort((a,b) => a.orden - b.orden);
   const tit = its.find(o => o.orden === '0'), sub = its.filter(o => o.orden !== '0');
@@ -353,7 +359,7 @@ function miDia() {
     $('hObj').innerHTML = `<h3>Objetivo del mes</h3><p style="margin:0;font-weight:600">${esc(tit.item.replace(/^OBJETIVO:\s*/,''))}</p>
       <div class="prog"><i style="width:${pct}%"></i></div><p class="hint">${ok} de ${sub.length} entregables · cierra el ${fecha(tit.fecha)}</p>
       ${sig ? `<p style="margin:10px 0 4px;font-size:14px"><b>Siguiente entregable</b></p><p style="margin:0;font-size:14px">${esc(sig.item)}</p><p style="margin:6px 0 0"><span class="tag ${c}">${txt.replace('Vence','Se entrega').replace('Vencido','Atrasado')}</span></p>` : '<p class="hint">¡Objetivo cumplido!</p>'}
-      <p style="margin:12px 0 0"><a href="#objetivo">Ver el detalle</a></p>`;
+      <p style="margin:12px 0 0"><a role="button" tabindex="0" data-ir="objetivo">Ver el detalle</a></p>`;
   }
   $('hFormUrl').value = D.config.url_formulario || '';
   $('hForm').classList.toggle('hide', !D.config.url_formulario);
@@ -621,10 +627,6 @@ $('ayuda').onclick = () => tour(true);
 addEventListener('resize', () => { if ($('tour').style.display === 'block') mostrarPaso(); });
 addEventListener('keydown', e => { if ($('tour').style.display === 'block' && e.key === 'Escape') tour(false); });
 
-document.addEventListener('click', e => {
-  const a = e.target.closest('a[href^="#"]'); if (!a) return;
-  e.preventDefault(); ir(a.getAttribute('href').slice(1));
-}, true);
 vista();
 cargar().then(() => { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 400); });
 }
