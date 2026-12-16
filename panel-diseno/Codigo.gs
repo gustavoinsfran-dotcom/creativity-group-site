@@ -1,0 +1,248 @@
+/**
+ * Panel de productividad — Diseño · Creativity Group
+ * Backend en Google Apps Script. Los datos viven en la planilla a la que está vinculado este script.
+ * Instalación: ver panel-diseno/INSTALAR.md
+ */
+
+var HOJAS = {
+  Tareas: ['id', 'titulo', 'marca', 'tipo', 'solicitante', 'prioridad', 'estado', 'creado', 'vence', 'hechoEn', 'objetivo', 'detalle'],
+  Checkins: ['id', 'semana', 'hizo', 'sigue', 'frena', 'creado'],
+  Objetivos: ['mes', 'orden', 'item', 'fecha', 'hecho'],
+  Reportes: ['mes', 'logros', 'pendientes', 'bloqueos', 'propuesta', 'entregado', 'actualizado'],
+  Config: ['clave', 'valor']
+};
+var ESTADOS = ['Pedido', 'En curso', 'En revisión', 'Hecho'];
+
+function doGet() {
+  asegurarHojas_();
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle('Panel de Diseño · Creativity Group')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/* ---------- Instalación ---------- */
+
+function instalar() {
+  asegurarHojas_();
+  var cfg = hoja_('Config');
+  if (cfg.getLastRow() < 2) {
+    cfg.getRange(2, 1, 4, 2).setValues([
+      ['email_disenador', ''],
+      ['email_lider', Session.getEffectiveUser().getEmail()],
+      ['nombre_disenador', 'Tiago'],
+      ['url_panel', '']
+    ]);
+  }
+  sembrarObjetivos_();
+  instalarRecordatorios();
+}
+
+function asegurarHojas_() {
+  var ss = SpreadsheetApp.getActive();
+  Object.keys(HOJAS).forEach(function (n) {
+    var sh = ss.getSheetByName(n);
+    if (!sh) {
+      sh = ss.insertSheet(n);
+      sh.getRange(1, 1, 1, HOJAS[n].length).setValues([HOJAS[n]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      sh.getRange('A:Z').setNumberFormat('@'); // todo como texto: evita que Sheets convierta fechas
+    }
+  });
+  var h1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
+  if (h1 && h1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(h1);
+}
+
+function sembrarObjetivos_() {
+  var sh = hoja_('Objetivos');
+  if (sh.getLastRow() > 1) return;
+  var f = [
+    ['2027-01', 0, 'OBJETIVO: Drive madre de marcas del grupo, listo para compartir', '2027-01-29'],
+    ['2027-01', 1, 'Estructura del Drive madre creada (una carpeta por marca: Logos / Tipografías / Colores) y compartida en lectura con toda la organización', '2027-01-08'],
+    ['2027-01', 2, 'Kit Creativity Group: logo en PNG transparente y SVG (positivo, negativo, isotipo), tipografías, paleta HEX/RGB/CMYK y una hoja de uso', '2027-01-15'],
+    ['2027-01', 3, 'Kit Infinity Pharma: logo en formatos, tipografía y colores', '2027-01-22'],
+    ['2027-01', 4, 'Kit Innovate Pharma: logo en formatos, tipografía y colores', '2027-01-27'],
+    ['2027-01', 5, 'Kit Prodigy Lots: logo en formatos, tipografía y colores', '2027-01-29'],
+    ['2027-01', 6, 'Borrador del mail que anuncia el Drive madre, enviado a Gustavo para aprobar', '2027-01-29'],
+    ['2027-02', 0, 'OBJETIVO: Propuesta de pantalla 2027', '2027-02-26'],
+    ['2027-02', 1, 'Relevamiento: qué se pasa hoy en la pantalla y qué no funciona', '2027-02-05'],
+    ['2027-02', 2, 'Dos conceptos visuales presentados a Gustavo', '2027-02-12'],
+    ['2027-02', 3, 'Plantillas editables del concepto elegido', '2027-02-22'],
+    ['2027-02', 4, 'Calendario de rotación de contenidos (marzo a diciembre)', '2027-02-26'],
+    ['2027-03', 0, 'OBJETIVO: Presentaciones institucionales del grupo actualizadas', '2027-03-31'],
+    ['2027-03', 1, 'Inventario de presentaciones existentes y cuál queda como base', '2027-03-05'],
+    ['2027-03', 2, 'Presentación institucional Creativity Group mejorada', '2027-03-19'],
+    ['2027-03', 3, 'Plantilla de presentación por marca, cargada en el Drive madre', '2027-03-31'],
+    ['2027-04', 0, 'OBJETIVO: Calendario anual de comunicación interna 2027', '2027-04-30'],
+    ['2027-04', 1, 'Fechas clave del año (efemérides, cumpleaños, hitos del grupo) relevadas', '2027-04-09'],
+    ['2027-04', 2, 'Calendario mayo a diciembre con campaña y pieza por fecha', '2027-04-23'],
+    ['2027-04', 3, 'Plantillas base de comunicación interna en el Drive madre', '2027-04-30']
+  ].map(function (r) { return r.concat(['']); });
+  sh.getRange(2, 1, f.length, 5).setValues(f);
+}
+
+/* ---------- Lectura ---------- */
+
+function getDatos() {
+  asegurarHojas_();
+  return {
+    tareas: leer_('Tareas'),
+    checkins: leer_('Checkins'),
+    objetivos: leer_('Objetivos'),
+    reportes: leer_('Reportes'),
+    config: leer_('Config').reduce(function (o, r) { o[r.clave] = r.valor; return o; }, {}),
+    hoy: hoy_()
+  };
+}
+
+/* ---------- Escritura ---------- */
+
+function guardarTarea(t) {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = hoja_('Tareas'), filas = leer_('Tareas');
+    var previa = null;
+    if (!t.id) { t.id = Utilities.getUuid().slice(0, 8); t.creado = hoy_(); }
+    else previa = filas.filter(function (r) { return r.id === t.id; })[0];
+    if (!t.creado) t.creado = previa ? previa.creado : hoy_();
+    if (ESTADOS.indexOf(t.estado) < 0) t.estado = 'Pedido';
+    if (t.estado === 'Hecho' && !(previa && previa.hechoEn)) t.hechoEn = hoy_();
+    else if (t.estado !== 'Hecho') t.hechoEn = '';
+    else t.hechoEn = previa.hechoEn;
+    t.objetivo = t.objetivo ? 'sí' : '';
+    escribirFila_(sh, 'Tareas', t, 'id');
+    return t;
+  } finally { lock.releaseLock(); }
+}
+
+function borrarTarea(id) {
+  var sh = hoja_('Tareas'), ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
+  for (var i = ids.length - 1; i >= 1; i--) if (String(ids[i][0]) === id) sh.deleteRow(i + 1);
+  return true;
+}
+
+function guardarCheckin(c) {
+  c.id = Utilities.getUuid().slice(0, 8);
+  c.creado = hoy_();
+  escribirFila_(hoja_('Checkins'), 'Checkins', c, 'id');
+  return c;
+}
+
+function marcarObjetivo(mes, orden, hecho) {
+  var sh = hoja_('Objetivos'), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === mes && String(v[i][1]) === String(orden)) {
+      sh.getRange(i + 1, 5).setValue(hecho ? hoy_() : '');
+    }
+  }
+  return true;
+}
+
+function guardarReporte(r, entregar) {
+  r.actualizado = hoy_();
+  var previo = leer_('Reportes').filter(function (x) { return x.mes === r.mes; })[0];
+  r.entregado = previo ? previo.entregado : '';
+  if (entregar) r.entregado = hoy_();
+  escribirFila_(hoja_('Reportes'), 'Reportes', r, 'mes');
+  if (entregar) avisarReporte_(r);
+  return r;
+}
+
+/* ---------- Mails automáticos ---------- */
+
+function instalarRecordatorios() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('recordatorioCheckin').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(15).create();
+  ScriptApp.newTrigger('resumenLunes').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
+  ScriptApp.newTrigger('controlMensual').timeBased().everyDays(1).atHour(9).create();
+}
+
+function recordatorioCheckin() {
+  var c = cfg_();
+  if (!c.email_disenador) return;
+  mail_(c.email_disenador, 'Check-in semanal de Diseño',
+    'Hola ' + (c.nombre_disenador || '') + ',\n\nAntes de cerrar la semana, cargá tu check-in en el panel: qué hiciste, qué sigue y qué te frena. Son tres líneas.\n\n' +
+    'Revisá también que todos los pedidos de la semana estén cargados y con el estado al día.\n\n' + (c.url_panel || ''));
+}
+
+function controlMensual() {
+  var c = cfg_(), d = new Date(), dia = d.getDate();
+  var mesPasado = Utilities.formatDate(new Date(d.getFullYear(), d.getMonth() - 1, 1), tz_(), 'yyyy-MM');
+  var rep = leer_('Reportes').filter(function (r) { return r.mes === mesPasado; })[0];
+  if (dia === 1 && c.email_disenador) {
+    mail_(c.email_disenador, 'Reporte mensual de Diseño: vence el día 5',
+      'Hola ' + (c.nombre_disenador || '') + ',\n\nArrancó el mes. Tenés hasta el día 5 para entregar el reporte de ' + nombreMes_(mesPasado) +
+      ' desde el panel (pestaña Reporte). Los números se completan solos con lo que cargaste en el tablero; vos sumás logros, pendientes, bloqueos y propuesta.\n\n' + (c.url_panel || ''));
+  }
+  if (dia === 6 && !(rep && rep.entregado) && c.email_lider) {
+    mail_(c.email_lider, 'Diseño: no se entregó el reporte de ' + nombreMes_(mesPasado),
+      'El reporte mensual de ' + nombreMes_(mesPasado) + ' no se entregó en el plazo (días 1 al 5).\n\n' + (c.url_panel || ''));
+  }
+}
+
+function resumenLunes() {
+  var c = cfg_();
+  if (!c.email_lider) return;
+  var t = leer_('Tareas'), hoy = hoy_();
+  var abiertas = t.filter(function (x) { return x.estado !== 'Hecho'; });
+  var vencidas = abiertas.filter(function (x) { return x.vence && x.vence < hoy; });
+  var hace7 = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), tz_(), 'yyyy-MM-dd');
+  var hechas = t.filter(function (x) { return x.hechoEn && x.hechoEn >= hace7; });
+  var nuevas = t.filter(function (x) { return x.creado >= hace7; });
+  var ck = leer_('Checkins').filter(function (x) { return x.creado >= hace7; }).pop();
+  var mes = hoy.slice(0, 7), obj = leer_('Objetivos').filter(function (o) { return o.mes === mes && String(o.orden) !== '0'; });
+  var ok = obj.filter(function (o) { return o.hecho; }).length;
+  var lineas = [
+    'Resumen semanal de Diseño',
+    '',
+    'Objetivo del mes: ' + ok + ' de ' + obj.length + ' entregables cumplidos.',
+    'Pedidos nuevos (7 días): ' + nuevas.length,
+    'Terminados (7 días): ' + hechas.length,
+    'Abiertos: ' + abiertas.length + ' · Vencidos: ' + vencidas.length
+  ];
+  vencidas.forEach(function (x) { lineas.push('  - VENCIDO ' + x.vence + ': ' + x.titulo + ' (' + x.marca + ')'); });
+  lineas.push('', ck ? ('Check-in: hizo: ' + ck.hizo + ' | sigue: ' + ck.sigue + ' | frena: ' + (ck.frena || '-')) : 'No hubo check-in la semana pasada.');
+  lineas.push('', c.url_panel || '');
+  mail_(c.email_lider, 'Diseño: resumen semanal', lineas.join('\n'));
+}
+
+function avisarReporte_(r) {
+  var c = cfg_();
+  var cuerpo = 'Reporte de Diseño · ' + nombreMes_(r.mes) + '\n\nLogros:\n' + r.logros + '\n\nPendientes:\n' + r.pendientes +
+    '\n\nBloqueos:\n' + (r.bloqueos || '-') + '\n\nPropuesta para el mes siguiente:\n' + (r.propuesta || '-') + '\n\n' + (r.metricas || '') + '\n\n' + (c.url_panel || '');
+  var para = [c.email_lider, c.email_disenador].filter(String).join(',');
+  if (para) mail_(para, 'Reporte mensual de Diseño · ' + nombreMes_(r.mes), cuerpo);
+}
+
+/* ---------- Utilidades ---------- */
+
+function hoja_(n) { return SpreadsheetApp.getActive().getSheetByName(n); }
+function tz_() { return Session.getScriptTimeZone() || 'America/Argentina/Buenos_Aires'; }
+function hoy_() { return Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'); }
+function cfg_() { return getDatos().config; }
+function mail_(para, asunto, cuerpo) { MailApp.sendEmail({ to: para, subject: asunto, body: cuerpo, name: 'Panel de Diseño · Creativity Group' }); }
+function nombreMes_(m) {
+  var n = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  return n[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
+}
+
+function leer_(n) {
+  var sh = hoja_(n), v = sh.getDataRange().getValues(), h = v[0];
+  return v.slice(1).filter(function (r) { return r.join('') !== ''; }).map(function (r) {
+    var o = {};
+    h.forEach(function (k, i) {
+      var x = r[i];
+      o[k] = x instanceof Date ? Utilities.formatDate(x, tz_(), 'yyyy-MM-dd') : String(x);
+    });
+    return o;
+  });
+}
+
+function escribirFila_(sh, n, obj, clave) {
+  var h = HOJAS[n], fila = h.map(function (k) { return obj[k] == null ? '' : String(obj[k]); });
+  var v = sh.getDataRange().getValues(), ci = h.indexOf(clave);
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][ci]) === String(obj[clave])) { sh.getRange(i + 1, 1, 1, h.length).setValues([fila]); return; }
+  }
+  sh.appendRow(fila);
+}
