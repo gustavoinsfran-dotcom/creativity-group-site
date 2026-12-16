@@ -55,6 +55,8 @@ var FORM_AYUDA = {
 };
 var TIPOS = ['Pieza gráfica', 'Mail', 'Pantalla', 'Presentación', 'Kit de marca', 'Video', 'Otro'];
 
+var MARCAS_FORM = ['Creativity Group', 'Humana', 'Infinity Pharma', 'Innovate Pharma', 'Prodigy Lots', 'Comunicación interna', 'Marca empleadora', 'Otra'];
+
 function actualizarFormulario_() {
   var fid = PropertiesService.getScriptProperties().getProperty('form_id');
   if (!fid) return;
@@ -63,6 +65,7 @@ function actualizarFormulario_() {
   form.getItems().forEach(function (it) {
     Object.keys(FORM_AYUDA).forEach(function (k) { if (it.getTitle() === F[k]) it.setHelpText(FORM_AYUDA[k]); });
     if (it.getTitle() === F.tipo && it.getType() === FormApp.ItemType.LIST) it.asListItem().setChoiceValues(TIPOS);
+    if (it.getTitle() === F.marca && it.getType() === FormApp.ItemType.LIST) it.asListItem().setChoiceValues(MARCAS_FORM);
   });
 }
 
@@ -317,7 +320,7 @@ function crearFormulario() {
   try { form.setRequireLogin(false); } catch (e) {}
   form.setCollectEmail(false);
   form.addTextItem().setTitle(F.titulo).setHelpText(FORM_AYUDA.titulo).setRequired(true);
-  form.addListItem().setTitle(F.marca).setChoiceValues(['Creativity Group', 'Infinity Pharma', 'Innovate Pharma', 'Prodigy Lots', 'Comunicación interna', 'Marca empleadora', 'Otra']).setRequired(true);
+  form.addListItem().setTitle(F.marca).setChoiceValues(MARCAS_FORM).setRequired(true);
   form.addListItem().setTitle(F.tipo).setChoiceValues(TIPOS).setRequired(true);
   form.addTextItem().setTitle(F.solicitante).setRequired(true);
   form.addDateItem().setTitle(F.vence).setRequired(true);
