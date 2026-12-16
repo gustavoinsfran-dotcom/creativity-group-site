@@ -62,7 +62,8 @@ label{display:block;font-size:13px;font-weight:600;color:var(--soft);margin:12px
 .card .ava{margin-left:auto}
 .card .mov{display:flex;gap:6px;margin-top:8px}
 .card .mov button{min-height:28px;padding:2px 10px;font-size:12px;border-radius:6px}
-.card .mov .next{background:#F1EEF7;color:var(--lilad)}.card .mov .next:hover{background:var(--lila);color:#fff}
+.card .mov .next{background:var(--lila);color:#fff}.card .mov .next:hover{background:var(--lilad)}
+.card.late{box-shadow:0 0 0 2px var(--red),0 1px 1px #2B234030}
 .card .mov .back{background:none;color:var(--soft);padding:2px 6px}
 .ava{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ava.gus{background:var(--purple)}
@@ -234,7 +235,7 @@ dialog::backdrop{background:#2B234099}
     <div class="panel">
       <h2>Cómo se usa el panel</h2>
       <p class="hint">Video de 2 minutos. Si tenés dudas, volvé a mirarlo acá cuando quieras.</p>
-      <div class="vwrap"><iframe data-src="https://drive.google.com/file/d/1FGGcrtPc90Tbn59nrKsn5se43UPe5nVz/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div>
+      <div class="vwrap"><iframe data-src="https://drive.google.com/file/d/1NK2KAhMrKWYNYzTXTmT1I5JkW-reymD5/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div>
       <p class="bar" style="margin-top:12px"><button type="button" class="sec" id="verTour">Ver el recorrido guiado</button></p>
     </div>
     <div class="panel">
@@ -293,7 +294,7 @@ dialog::backdrop{background:#2B234099}
   </form>
 </dialog>
 <div class="msg" id="msg"></div>
-<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><iframe id="introVid" data-src="https://drive.google.com/file/d/1FGGcrtPc90Tbn59nrKsn5se43UPe5nVz/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><iframe id="introVid" data-src="https://drive.google.com/file/d/1NK2KAhMrKWYNYzTXTmT1I5JkW-reymD5/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTit"><div class="hole" id="tourHole"></div><div class="tip" id="tourTip"><h3 id="tourTit"></h3><p id="tourTxt"></p><div class="pie"><button class="ghost" id="tourSkip">Saltar</button><span class="dots" id="tourDots"></span><span><button class="sec" id="tourPrev">Atrás</button> <button id="tourNext">Siguiente</button></span></div></div></div>
 <script>
 document.addEventListener('click', e => {
@@ -366,7 +367,8 @@ function tablero() {
     return `<div class="col" data-col="${e}" style="--cc:${COLS[e]}"><h3><span class="dot"></span>${e}<span class="n">${lista.length}</span></h3><div class="lista">${lista.map(t => {
       const [c, txt] = e === 'Hecho' ? ['ok', '✓ ' + fecha(t.hechoEn)] : (e === 'En revisión' ? ['', '🕑 ' + fecha(t.vence)] : cuando(t.vence));
       const urg = t.prioridad==='Alta'||t.prioridad==='Urgente';
-      return `<div class="card" draggable="true" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.titulo)}">
+      const late = e !== 'Hecho' && e !== 'En revisión' && t.vence && t.vence < hoy();
+      return `<div class="card${late?' late':''}" draggable="true" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.titulo)}">
         <div class="labels"><span class="lb" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span>${urg?`<span class="lb" style="background:var(--red)">${esc(t.prioridad)}</span>`:''}${t.objetivo?'<span class="lb" style="background:#F4D816;color:#2B2340">Objetivo</span>':''}</div>
         <h4>${esc(t.titulo)}</h4>
         <div class="badges"><span class="bd ${c}">${txt}</span><span>${esc(t.tipo)}</span>${t.detalle?'<span title="Tiene detalle">☰</span>':''}<span class="ava${esGus(t)?' gus':''}" title="${esc(t.solicitante)}${esGus(t)?' · pedido de Gustavo':' · por formulario'}">${esc(inic(t.solicitante))}</span></div>
@@ -727,10 +729,10 @@ function intro(on) {
   if (on) { if (!f.src) f.src = f.dataset.src; $('introOk').focus(); } else f.removeAttribute('src');
 }
 function verTourSiFalta() { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 300); }
-$('introOk').onclick = () => { try { localStorage.setItem('pd_video_v1', '1'); } catch (e) {} intro(false); verTourSiFalta(); };
+$('introOk').onclick = () => { try { localStorage.setItem('pd_video_v2', '1'); } catch (e) {} intro(false); verTourSiFalta(); };
 $('introLuego').onclick = () => { intro(false); verTourSiFalta(); };
 $('verTour').onclick = () => tour(true);
-cargar().then(() => { let vio = false; try { vio = localStorage.getItem('pd_video_v1'); } catch (e) {} if (!vio) setTimeout(() => intro(true), 300); else verTourSiFalta(); });
+cargar().then(() => { let vio = false; try { vio = localStorage.getItem('pd_video_v2'); } catch (e) {} if (!vio) setTimeout(() => intro(true), 300); else verTourSiFalta(); });
 }
 </script>
 </body>
