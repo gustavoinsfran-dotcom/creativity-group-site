@@ -11,21 +11,21 @@ Planilla de datos (ya creada): https://docs.google.com/spreadsheets/d/1V7iVGXVyt
    Crea las hojas, carga los objetivos de enero a abril y programa los mails automáticos.
 5. **Implementar → Nueva implementación → tipo: Aplicación web.**
    - Ejecutar como: **Yo**.
-   - Quién tiene acceso: **Cualquier usuario con cuenta de Google** (Tiago y los que piden usan otro dominio).
+   - Quién tiene acceso: **Cualquier usuario con cuenta de Google** (Thiago y los que piden usan otro dominio).
    - Copiá la URL que te da.
-6. En la planilla, hoja **Config**: completá `email_disenador` (mail de Tiago) y pegá la URL en `url_panel`.
+6. En la planilla, hoja **Config**: completá `email_disenador` (mail de Thiago) y pegá la URL en `url_panel`.
 
-Listo. Esa URL es el panel: se la pasás a Tiago y a quien le haga pedidos.
+Listo. Esa URL es el panel: se la pasás a Thiago y a quien le haga pedidos.
 
 ## Qué se automatiza
 
 | Cuándo | Qué pasa |
 |---|---|
-| Viernes 15 h | Mail a Tiago: cargar check-in semanal |
+| Viernes 15 h | Mail a Thiago: cargar check-in semanal |
 | Lunes 8 h | Mail a Gustavo: resumen semanal (pedidos nuevos, terminados, vencidos, avance del objetivo, último check-in) |
-| Día 1 de cada mes | Mail a Tiago: el reporte mensual vence el día 5 |
+| Día 1 de cada mes | Mail a Thiago: el reporte mensual vence el día 5 |
 | Día 6 de cada mes | Mail a Gustavo si el reporte no se entregó |
-| Al entregar el reporte | Mail a Gustavo y a Tiago con el reporte completo |
+| Al entregar el reporte | Mail a Gustavo y a Thiago con el reporte completo |
 
 ## Para actualizar el código más adelante
 Pegá los archivos nuevos en el editor y usá **Implementar → Administrar implementaciones → editar → Nueva versión**. La URL no cambia.

@@ -30,7 +30,7 @@ function instalar() {
     cfg.getRange(2, 1, 4, 2).setValues([
       ['email_disenador', ''],
       ['email_lider', Session.getEffectiveUser().getEmail()],
-      ['nombre_disenador', 'Tiago'],
+      ['nombre_disenador', 'Thiago'],
       ['url_panel', '']
     ]);
   }
