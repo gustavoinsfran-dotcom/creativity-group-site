@@ -103,6 +103,13 @@ dialog::backdrop{background:#2B234099}
 .est.Cumple{background:var(--ok)}.est.obs{background:var(--orange)}.est.No{background:var(--red)}
 .parte{margin:10px 0 0;font-size:13px}.parte div{display:flex;justify-content:space-between}
 .parte .barra{height:8px;background:var(--line);border-radius:6px;margin-top:4px;overflow:hidden}.parte .barra i{display:block;height:100%;background:var(--lila)}
+#intro{position:fixed;inset:0;z-index:60;background:#2B2340F2;display:none;align-items:center;justify-content:center;padding:16px}
+#intro .box{background:#fff;border-radius:18px;padding:18px;width:min(920px,100%);box-shadow:0 10px 40px #0006}
+#intro h2{margin:0 0 4px;font-size:20px}#intro p{margin:0 0 12px;font-size:14px;color:var(--soft)}
+.vwrap{position:relative;width:100%;max-width:880px;margin:0 auto;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#2B2340}
+.vwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#intro .pie{display:flex;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
+.reglas{margin:8px 0 0;padding-left:18px;font-size:14px}.reglas li{margin:4px 0}
 @media(max-width:600px){
  .top{position:relative}.top p{display:none}.top img{width:38px;height:38px}
  .help{position:absolute;right:0;top:0}
@@ -126,6 +133,7 @@ dialog::backdrop{background:#2B234099}
     <a role="button" tabindex="0" data-v="objetivo">Objetivo del mes</a>
     <a role="button" tabindex="0" data-v="checkin">Check-in semanal</a>
     <a role="button" tabindex="0" data-v="reporte">Reporte mensual</a>
+    <a role="button" tabindex="0" data-v="instrucciones">Instrucciones</a>
   </nav>
 </header>
 <main>
@@ -180,6 +188,24 @@ dialog::backdrop{background:#2B234099}
     <div class="panel"><h2>Historial</h2><div id="ckList"></div></div>
   </section>
 
+  <section id="v-instrucciones" class="hide">
+    <div class="panel">
+      <h2>Cómo se usa el panel</h2>
+      <p class="hint">Video de 2 minutos. Si tenés dudas, volvé a mirarlo acá cuando quieras.</p>
+      <div class="vwrap"><iframe data-src="https://drive.google.com/file/d/1FGGcrtPc90Tbn59nrKsn5se43UPe5nVz/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div>
+      <p class="bar" style="margin-top:12px"><button type="button" class="sec" id="verTour">Ver el recorrido guiado</button></p>
+    </div>
+    <div class="panel">
+      <h2>Lo esencial</h2>
+      <ul class="reglas">
+        <li>Todos los días, antes de las 10, elegí tu foco del día en Mi día.</li>
+        <li>Los pedidos entran solo por el formulario. Si te piden algo por WhatsApp o en el pasillo, mandá el link.</li>
+        <li>Una cosa a la vez, máximo 2 tareas en curso.</li>
+        <li>Apenas terminás una pieza, pasala a En revisión. Eso es lo que cuenta como entregado a tiempo.</li>
+        <li>Los viernes completás el check-in, y del 1 al 5 de cada mes entregás el reporte.</li>
+      </ul>
+    </div>
+  </section>
   <section id="v-reporte" class="hide">
     <div class="bar"><select id="rMes" style="width:auto"></select><span class="hint" id="rEstado"></span></div>
     <div class="panel">
@@ -224,6 +250,7 @@ dialog::backdrop{background:#2B234099}
   </form>
 </dialog>
 <div class="msg" id="msg"></div>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><iframe id="introVid" data-src="https://drive.google.com/file/d/1FGGcrtPc90Tbn59nrKsn5se43UPe5nVz/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTit"><div class="hole" id="tourHole"></div><div class="tip" id="tourTip"><h3 id="tourTit"></h3><p id="tourTxt"></p><div class="pie"><button class="ghost" id="tourSkip">Saltar</button><span class="dots" id="tourDots"></span><span><button class="sec" id="tourPrev">Atrás</button> <button id="tourNext">Siguiente</button></span></div></div></div>
 <script>
 document.addEventListener('click', e => {
@@ -499,9 +526,10 @@ let VISTA = 'hoy';
 function ir(v) { VISTA = v; vista(); window.scrollTo(0, 0); }
 function vista() {
   const v = VISTA;
-  const ok = ['hoy','tablero','objetivo','checkin','reporte'].includes(v) ? v : 'hoy';
+  const ok = ['hoy','tablero','objetivo','checkin','reporte','instrucciones'].includes(v) ? v : 'hoy';
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.id !== 'v-'+ok));
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === ok));
+  if (ok === 'instrucciones') document.querySelectorAll('#v-instrucciones iframe').forEach(f => { if (!f.src) f.src = f.dataset.src; });
 }
 
 opciones($('fMarca'), [], '');
@@ -588,6 +616,7 @@ const PASOS = [
   {sel:'#nav a[data-v="objetivo"]', v:'objetivo', t:'Objetivo del mes', x:'La lista de entregables del objetivo. Tildás cada uno cuando lo cumplís y ves la hoja de ruta del año.'},
   {sel:'#nav a[data-v="checkin"]', v:'checkin', t:'Check-in de los viernes', x:'Tres líneas: qué hiciste, qué sigue y qué te frena. Te llega un recordatorio por mail los viernes a las 15.'},
   {sel:'#nav a[data-v="reporte"]', v:'reporte', t:'Reporte mensual', x:'Del 1 al 5 de cada mes. Los números y el puntaje salen solos; vos completás logros, pendientes, bloqueos y propuesta, y tocás Entregar. Entregarlo en fecha suma puntos.'},
+  {sel:'#nav a[data-v="instrucciones"]', v:'instrucciones', t:'Instrucciones', x:'Acá tenés el video tutorial y las reglas básicas. Volvé cuando tengas una duda.'},
   {sel:'#ayuda', v:'hoy', t:'¿Te perdiste?', x:'Tocá este botón cuando quieras para volver a ver el recorrido. ¡A trabajar!'}
 ];
 let paso = 0;
@@ -628,7 +657,16 @@ addEventListener('resize', () => { if ($('tour').style.display === 'block') most
 addEventListener('keydown', e => { if ($('tour').style.display === 'block' && e.key === 'Escape') tour(false); });
 
 vista();
-cargar().then(() => { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 400); });
+function intro(on) {
+  const f = $('introVid');
+  $('intro').style.display = on ? 'flex' : 'none';
+  if (on) { if (!f.src) f.src = f.dataset.src; $('introOk').focus(); } else f.removeAttribute('src');
+}
+function verTourSiFalta() { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 300); }
+$('introOk').onclick = () => { try { localStorage.setItem('pd_video_v1', '1'); } catch (e) {} intro(false); verTourSiFalta(); };
+$('introLuego').onclick = () => { intro(false); verTourSiFalta(); };
+$('verTour').onclick = () => tour(true);
+cargar().then(() => { let vio = false; try { vio = localStorage.getItem('pd_video_v1'); } catch (e) {} if (!vio) setTimeout(() => intro(true), 300); else verTourSiFalta(); });
 }
 </script>
 </body>
