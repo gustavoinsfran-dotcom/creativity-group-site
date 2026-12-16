@@ -5,12 +5,16 @@
  */
 
 var HOJAS = {
-  Tareas: ['id', 'titulo', 'marca', 'tipo', 'solicitante', 'prioridad', 'estado', 'creado', 'vence', 'hechoEn', 'objetivo', 'detalle'],
+  Tareas: ['id', 'titulo', 'marca', 'tipo', 'solicitante', 'prioridad', 'estado', 'creado', 'vence', 'hechoEn', 'objetivo', 'detalle', 'entregadoEn'],
   Checkins: ['id', 'semana', 'hizo', 'sigue', 'frena', 'creado'],
   Objetivos: ['mes', 'orden', 'item', 'fecha', 'hecho'],
   Reportes: ['mes', 'logros', 'pendientes', 'bloqueos', 'propuesta', 'entregado', 'actualizado'],
-  Config: ['clave', 'valor']
+  Config: ['clave', 'valor'],
+  Foco: ['fecha', 'ids', 'creado'],
+  Calidad: ['mes', 'nota', 'comentario', 'actualizado']
 };
+var PESOS = { objetivo: 40, aTiempo: 30, disciplina: 15, calidad: 15 };
+var INICIO_DEF = '2027-01-04';
 var ESTADOS = ['Pedido', 'En curso', 'En revisión', 'Hecho'];
 
 function doGet() {
@@ -35,8 +39,31 @@ function instalar() {
     ]);
   }
   sembrarObjetivos_();
+  if (!cfg_().inicio) escribirFila_(hoja_('Config'), 'Config', { clave: 'inicio', valor: INICIO_DEF }, 'clave');
   crearFormulario();
+  actualizarFormulario_();
   instalarRecordatorios();
+}
+
+var FORM_DESC = 'Pedí con al menos 3 días hábiles de anticipación; lo urgente se habla con Gustavo Insfran. ' +
+  'Para que salga bien a la primera, sumá los textos finales, el formato o medidas y las referencias o logos que haya que usar.';
+var FORM_AYUDA = {
+  titulo: 'Ej.: mail de bienvenida para los ingresos de marzo',
+  vence: 'Mínimo 3 días hábiles desde hoy.',
+  detalle: 'Textos finales, formato o medidas, dónde se va a usar y cualquier indicación de estilo.',
+  links: 'Carpeta de Drive con referencias, logos de otras marcas, fotos o piezas anteriores que sirvan de base.'
+};
+var TIPOS = ['Pieza gráfica', 'Mail', 'Pantalla', 'Presentación', 'Kit de marca', 'Video', 'Otro'];
+
+function actualizarFormulario_() {
+  var fid = PropertiesService.getScriptProperties().getProperty('form_id');
+  if (!fid) return;
+  var form = FormApp.openById(fid);
+  form.setDescription(FORM_DESC);
+  form.getItems().forEach(function (it) {
+    Object.keys(FORM_AYUDA).forEach(function (k) { if (it.getTitle() === F[k]) it.setHelpText(FORM_AYUDA[k]); });
+    if (it.getTitle() === F.tipo && it.getType() === FormApp.ItemType.LIST) it.asListItem().setChoiceValues(TIPOS);
+  });
 }
 
 function asegurarHojas_() {
@@ -48,6 +75,9 @@ function asegurarHojas_() {
       sh.getRange(1, 1, 1, HOJAS[n].length).setValues([HOJAS[n]]).setFontWeight('bold');
       sh.setFrozenRows(1);
       sh.getRange('A:Z').setNumberFormat('@'); // todo como texto: evita que Sheets convierta fechas
+    } else {
+      var h = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+      HOJAS[n].forEach(function (k, i) { if (h[i] !== k) sh.getRange(1, i + 1).setValue(k).setFontWeight('bold'); });
     }
   });
   var h1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
@@ -92,8 +122,19 @@ function getDatos() {
     objetivos: leer_('Objetivos'),
     reportes: leer_('Reportes'),
     config: leer_('Config').reduce(function (o, r) { o[r.clave] = r.valor; return o; }, {}),
+    foco: leer_('Foco'),
+    calidad: leer_('Calidad'),
+    puntajes: puntajes_(),
+    esLider: esLider_(),
     hoy: hoy_()
   };
+}
+
+function esLider_() {
+  var u = '';
+  try { u = Session.getActiveUser().getEmail(); } catch (e) {}
+  var c = leer_('Config').reduce(function (o, r) { o[r.clave] = r.valor; return o; }, {});
+  return !!u && u.toLowerCase() === String(c.email_lider || '').toLowerCase();
 }
 
 /* ---------- Escritura ---------- */
@@ -111,6 +152,10 @@ function guardarTarea(t) {
     else if (t.estado !== 'Hecho') t.hechoEn = '';
     else t.hechoEn = previa.hechoEn;
     t.objetivo = t.objetivo ? 'sí' : '';
+    var prevEnt = previa ? previa.entregadoEn : '';
+    if (prevEnt) t.entregadoEn = prevEnt;
+    else if (t.estado === 'En revisión' || t.estado === 'Hecho') t.entregadoEn = hoy_();
+    else t.entregadoEn = '';
     escribirFila_(sh, 'Tareas', t, 'id');
     return t;
   } finally { lock.releaseLock(); }
@@ -149,6 +194,96 @@ function guardarReporte(r, entregar) {
   return r;
 }
 
+function guardarFoco(ids) {
+  var f = { fecha: hoy_(), ids: (ids || []).slice(0, 3).join(','), creado: new Date().toISOString() };
+  escribirFila_(hoja_('Foco'), 'Foco', f, 'fecha');
+  return f;
+}
+
+function guardarCalidad(mes, nota, comentario) {
+  if (!esLider_()) throw new Error('Solo Gustavo puede cargar la nota de calidad.');
+  var n = Math.max(1, Math.min(5, Number(nota) || 0));
+  var r = { mes: mes, nota: String(n), comentario: comentario || '', actualizado: hoy_() };
+  escribirFila_(hoja_('Calidad'), 'Calidad', r, 'mes');
+  return r;
+}
+
+/* ---------- Puntaje mensual ---------- */
+
+function fmt_(d) { return Utilities.formatDate(d, tz_(), 'yyyy-MM-dd'); }
+function diasHabiles_(desde, hasta) { // lista yyyy-MM-dd de lunes a viernes entre dos fechas inclusive
+  var out = [], d = new Date(desde + 'T12:00:00'), h = new Date(hasta + 'T12:00:00');
+  while (d <= h) { var w = d.getDay(); if (w > 0 && w < 6) out.push(fmt_(d)); d.setDate(d.getDate() + 1); }
+  return out;
+}
+function sumarHabiles_(desde, n) {
+  var d = new Date(desde + 'T12:00:00');
+  while (n > 0) { d.setDate(d.getDate() + 1); var w = d.getDay(); if (w > 0 && w < 6) n--; }
+  return fmt_(d);
+}
+function lunesDe_(f) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return fmt_(d); }
+function finDeMes_(m) { var d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0, 12); return fmt_(d); }
+
+function puntaje_(m, datos) {
+  var hoy = hoy_(), inicio = datos.inicio, fin = finDeMes_(m);
+  var corte = hoy < fin ? hoy : fin;
+  var desde = (m + '-01') > inicio ? m + '-01' : inicio;
+  var comp = {};
+  var obj = datos.objetivos.filter(function (o) { return o.mes === m && String(o.orden) !== '0'; });
+  if (obj.length) {
+    var ok = obj.filter(function (o) { return o.hecho; }).length;
+    comp.objetivo = { pct: ok / obj.length, det: ok + ' de ' + obj.length + ' entregables' };
+  }
+  var venc = datos.tareas.filter(function (t) { return t.vence && t.vence.slice(0, 7) === m && t.vence <= corte && t.vence >= inicio; });
+  if (venc.length) {
+    var at = venc.filter(function (t) { var e = t.entregadoEn || t.hechoEn; return e && e <= t.vence; }).length;
+    comp.aTiempo = { pct: at / venc.length, det: at + ' de ' + venc.length + ' a tiempo' };
+  }
+  if (desde <= corte) {
+    var dias = diasHabiles_(desde, corte), partes = [], txt = [];
+    var focos = {}; datos.foco.forEach(function (f) { if (f.ids) focos[f.fecha] = 1; });
+    var diasFoco = dias.filter(function (d) { return d < hoy || focos[d]; });
+    if (diasFoco.length) { var cf = diasFoco.filter(function (d) { return focos[d]; }).length; partes.push([cf / diasFoco.length, 0.4]); txt.push('foco ' + cf + '/' + diasFoco.length + ' días'); }
+    var viernes = dias.filter(function (d) { return new Date(d + 'T12:00:00').getDay() === 5 && d < hoy; });
+    if (viernes.length) {
+      var sem = {}; datos.checkins.forEach(function (c) { sem[c.semana] = 1; });
+      var ck = viernes.filter(function (v) { return sem[lunesDe_(v)]; }).length;
+      partes.push([ck / viernes.length, 0.4]); txt.push('check-ins ' + ck + '/' + viernes.length);
+    }
+    var ant = Utilities.formatDate(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 2, 1, 12), tz_(), 'yyyy-MM');
+    if (ant + '-01' >= inicio.slice(0, 7) + '-01' && (m + '-05') <= hoy) {
+      var rep = datos.reportes.filter(function (r) { return r.mes === ant; })[0];
+      var enFecha = rep && rep.entregado && rep.entregado <= m + '-05';
+      partes.push([enFecha ? 1 : 0, 0.2]); txt.push('reporte ' + (enFecha ? 'en fecha' : 'fuera de fecha'));
+    }
+    if (partes.length) {
+      var w = partes.reduce(function (a, p) { return a + p[1]; }, 0);
+      comp.disciplina = { pct: partes.reduce(function (a, p) { return a + p[0] * p[1]; }, 0) / w, det: txt.join(' · ') };
+    }
+  }
+  var cal = datos.calidad.filter(function (c) { return c.mes === m; })[0];
+  if (cal && cal.nota) comp.calidad = { pct: Number(cal.nota) / 5, det: 'nota ' + cal.nota + ' de 5' };
+  var tot = 0, peso = 0, out = { mes: m, partes: {} };
+  Object.keys(PESOS).forEach(function (k) {
+    if (comp[k]) { tot += comp[k].pct * PESOS[k]; peso += PESOS[k]; out.partes[k] = { pts: Math.round(comp[k].pct * PESOS[k] * 10) / 10, max: PESOS[k], det: comp[k].det }; }
+    else out.partes[k] = { pts: null, max: PESOS[k], det: k === 'calidad' ? 'falta la nota de Gustavo' : 'sin datos todavía' };
+  });
+  out.total = peso ? Math.round(tot / peso * 100) : null;
+  out.provisorio = hoy <= fin || !comp.calidad;
+  out.estado = out.total == null ? '' : out.total >= 80 ? 'Cumple' : out.total >= 60 ? 'En observación' : 'No cumple';
+  return out;
+}
+
+function puntajes_() {
+  var c = leer_('Config').reduce(function (o, r) { o[r.clave] = r.valor; return o; }, {});
+  var datos = { inicio: c.inicio || INICIO_DEF, objetivos: leer_('Objetivos'), tareas: leer_('Tareas'), checkins: leer_('Checkins'),
+    reportes: leer_('Reportes'), foco: leer_('Foco'), calidad: leer_('Calidad') };
+  var meses = {}, hoyM = hoy_().slice(0, 7), ini = datos.inicio.slice(0, 7);
+  if (hoyM >= ini) meses[hoyM] = 1;
+  datos.objetivos.forEach(function (o) { if (o.mes >= ini && o.mes <= hoyM) meses[o.mes] = 1; });
+  return Object.keys(meses).sort().map(function (m) { return puntaje_(m, datos); });
+}
+
 /* ---------- Mails automáticos ---------- */
 
 function instalarRecordatorios() {
@@ -156,6 +291,7 @@ function instalarRecordatorios() {
   ScriptApp.newTrigger('recordatorioCheckin').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(15).create();
   ScriptApp.newTrigger('resumenLunes').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
   ScriptApp.newTrigger('controlMensual').timeBased().everyDays(1).atHour(9).create();
+  ScriptApp.newTrigger('recordatorioFoco').timeBased().everyDays(1).atHour(10).create();
   var fid = PropertiesService.getScriptProperties().getProperty('form_id');
   if (fid) ScriptApp.newTrigger('alRecibirPedido').forForm(FormApp.openById(fid)).onFormSubmit().create();
 }
@@ -176,18 +312,17 @@ function crearFormulario() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('form_id')) return;
   var form = FormApp.create('Pedidos a Diseño · Creativity Group');
-  form.setDescription('Todo pedido de diseño entra por acá. Lo recibe Thiago y lo ve en su tablero de trabajo. ' +
-    'Cuanto más completo el detalle (textos finales, medidas, dónde se va a usar), más rápido sale.');
+  form.setDescription(FORM_DESC);
   form.setConfirmationMessage('¡Listo! Tu pedido ya está en el tablero de Diseño.');
   try { form.setRequireLogin(false); } catch (e) {}
   form.setCollectEmail(false);
-  form.addTextItem().setTitle(F.titulo).setHelpText('Ej.: placa para LinkedIn por el Día del Médico').setRequired(true);
+  form.addTextItem().setTitle(F.titulo).setHelpText(FORM_AYUDA.titulo).setRequired(true);
   form.addListItem().setTitle(F.marca).setChoiceValues(['Creativity Group', 'Infinity Pharma', 'Innovate Pharma', 'Prodigy Lots', 'Comunicación interna', 'Marca empleadora', 'Otra']).setRequired(true);
-  form.addListItem().setTitle(F.tipo).setChoiceValues(['Pieza gráfica', 'Mail', 'Pantalla', 'Presentación', 'Kit de marca', 'Redes', 'Video', 'Otro']).setRequired(true);
+  form.addListItem().setTitle(F.tipo).setChoiceValues(TIPOS).setRequired(true);
   form.addTextItem().setTitle(F.solicitante).setRequired(true);
   form.addDateItem().setTitle(F.vence).setRequired(true);
-  form.addParagraphTextItem().setTitle(F.detalle).setHelpText('Textos, medidas o formato, dónde se publica y cualquier dato que Thiago necesite.').setRequired(true);
-  form.addTextItem().setTitle(F.links);
+  form.addParagraphTextItem().setTitle(F.detalle).setHelpText(FORM_AYUDA.detalle).setRequired(true);
+  form.addTextItem().setTitle(F.links).setHelpText(FORM_AYUDA.links);
   props.setProperty('form_id', form.getId());
   escribirFila_(hoja_('Config'), 'Config', { clave: 'url_formulario', valor: form.getPublishedUrl() }, 'clave');
   escribirFila_(hoja_('Config'), 'Config', { clave: 'editar_formulario', valor: form.getEditUrl() }, 'clave');
@@ -197,9 +332,14 @@ function alRecibirPedido(e) {
   var r = {};
   e.response.getItemResponses().forEach(function (ir) { r[ir.getItem().getTitle()] = ir.getResponse(); });
   var det = (r[F.detalle] || '') + (r[F.links] ? '\n\nLinks: ' + r[F.links] : '');
+  var vence = r[F.vence] || '', minimo = sumarHabiles_(hoy_(), 3);
+  if (!vence || vence < minimo) {
+    det = 'Fecha pedida: ' + (vence || 'sin fecha') + '. Se corrió a ' + minimo + ' (mínimo 3 días hábiles; lo urgente se habla con Gustavo).\n\n' + det;
+    vence = minimo;
+  }
   var t = guardarTarea({
     titulo: r[F.titulo] || 'Pedido sin título', marca: r[F.marca] || 'Otra', tipo: r[F.tipo] || 'Otro',
-    solicitante: r[F.solicitante] || '', vence: r[F.vence] || '', prioridad: 'Normal', estado: 'Pedido',
+    solicitante: r[F.solicitante] || '', vence: vence, prioridad: 'Normal', estado: 'Pedido',
     detalle: det, objetivo: false
   });
   var c = cfg_();
@@ -216,6 +356,15 @@ function recordatorioCheckin() {
   mail_(c.email_disenador, 'Check-in semanal de Diseño',
     'Hola ' + (c.nombre_disenador || '') + ',\n\nAntes de cerrar la semana, cargá tu check-in en el panel: qué hiciste, qué sigue y qué te frena. Son tres líneas.\n\n' +
     'Revisá también que todos los pedidos de la semana estén cargados y con el estado al día.\n\n' + (c.url_panel || ''));
+}
+
+function recordatorioFoco() {
+  var c = cfg_(), d = new Date(), w = d.getDay(), hoy = hoy_();
+  if (!c.email_disenador || w === 0 || w === 6 || hoy < (c.inicio || INICIO_DEF)) return;
+  var f = leer_('Foco').filter(function (x) { return x.fecha === hoy && x.ids; })[0];
+  if (f) return;
+  mail_(c.email_disenador, 'Elegí tu foco de hoy',
+    'Hola ' + (c.nombre_disenador || '') + ',\n\nTodavía no elegiste el foco de hoy. Entrá al panel, en Mi día elegí de 1 a 3 tareas y guardalo. Cuenta para tu puntaje de disciplina.\n\n' + (c.url_panel || ''));
 }
 
 function controlMensual() {
@@ -253,6 +402,8 @@ function resumenLunes() {
     'Terminados (7 días): ' + hechas.length,
     'Abiertos: ' + abiertas.length + ' · Vencidos: ' + vencidas.length
   ];
+  var pj = puntajes_().filter(function (p) { return p.mes === mes; })[0];
+  if (pj && pj.total != null) lineas.splice(2, 0, 'Puntaje de ' + nombreMes_(mes) + ' a la fecha: ' + pj.total + '/100 (' + pj.estado + ', provisorio).');
   vencidas.forEach(function (x) { lineas.push('  - VENCIDO ' + x.vence + ': ' + x.titulo + ' (' + x.marca + ')'); });
   lineas.push('', ck ? ('Check-in: hizo: ' + ck.hizo + ' | sigue: ' + ck.sigue + ' | frena: ' + (ck.frena || '-')) : 'No hubo check-in la semana pasada.');
   lineas.push('', c.url_panel || '');
@@ -263,6 +414,8 @@ function avisarReporte_(r) {
   var c = cfg_();
   var cuerpo = 'Reporte de Diseño · ' + nombreMes_(r.mes) + '\n\nLogros:\n' + r.logros + '\n\nPendientes:\n' + r.pendientes +
     '\n\nBloqueos:\n' + (r.bloqueos || '-') + '\n\nPropuesta para el mes siguiente:\n' + (r.propuesta || '-') + '\n\n' + (r.metricas || '') + '\n\n' + (c.url_panel || '');
+  var pj = puntajes_().filter(function (p) { return p.mes === r.mes; })[0];
+  if (pj && pj.total != null) cuerpo = 'Puntaje del mes: ' + pj.total + '/100 · ' + pj.estado + (pj.partes.calidad.pts == null ? ' (falta tu nota de calidad: cargala en la pestaña Reporte del panel)' : '') + '\n\n' + cuerpo;
   var para = [c.email_lider, c.email_disenador].filter(String).join(',');
   if (para) mail_(para, 'Reporte mensual de Diseño · ' + nombreMes_(r.mes), cuerpo);
 }

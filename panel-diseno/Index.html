@@ -95,6 +95,15 @@ dialog::backdrop{background:#2B234099}
 #tour .tip h3{margin:0 0 6px;font-size:18px}#tour .tip p{margin:0 0 14px;font-size:14px}
 #tour .tip .pie{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #tour .dots{font-size:12px;color:var(--soft)}
+.foco label{display:flex;gap:10px;align-items:center;margin:0;padding:9px 0;border-top:1px solid var(--line);color:var(--ink);font-weight:500;font-size:14px}
+.foco label input{width:20px;height:20px;flex:none}
+.foco .ok{color:var(--ok);font-weight:700}
+.score{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.score b{font-size:46px;line-height:1}
+.est{font-size:13px;font-weight:700;padding:3px 10px;border-radius:20px;color:#fff}
+.est.Cumple{background:var(--ok)}.est.obs{background:var(--orange)}.est.No{background:var(--red)}
+.parte{margin:10px 0 0;font-size:13px}.parte div{display:flex;justify-content:space-between}
+.parte .barra{height:8px;background:var(--line);border-radius:6px;margin-top:4px;overflow:hidden}.parte .barra i{display:block;height:100%;background:var(--lila)}
 @media(max-width:600px){
  .top{position:relative}.top p{display:none}.top img{width:38px;height:38px}
  .help{position:absolute;right:0;top:0}
@@ -126,10 +135,12 @@ dialog::backdrop{background:#2B234099}
     <div class="alerts" id="hAlerts"></div>
     <div class="hoygrid">
       <div>
+        <div class="panel foco" id="hFoco"></div>
         <div class="panel ahora" id="hAhora"></div>
         <div class="panel" id="hProx"></div>
       </div>
       <div>
+        <div class="panel" id="hPunt"></div>
         <div class="panel" id="hObj"></div>
         <div class="panel" id="hForm">
           <h3>¿Te piden algo por WhatsApp?</h3>
@@ -178,6 +189,7 @@ dialog::backdrop{background:#2B234099}
       <div class="stats" id="rStats"></div>
       <div id="rMarcas"></div>
     </div>
+    <div class="panel" id="rPunt"></div>
     <div class="panel">
       <form id="rForm">
         <div class="grid2">
@@ -201,7 +213,7 @@ dialog::backdrop{background:#2B234099}
       <div><label for="tTipo">Tipo</label><select id="tTipo"></select></div>
       <div><label for="tSol">Quién lo pide</label><input id="tSol" required></div>
       <div><label for="tVence">Fecha de entrega</label><input id="tVence" type="date" required></div>
-      <div><label for="tPrio">Prioridad</label><select id="tPrio"><option>Normal</option><option>Alta</option><option>Baja</option></select></div>
+      <div><label for="tPrio">Prioridad</label><select id="tPrio"><option>Normal</option><option>Alta</option><option>Urgente</option><option>Baja</option></select></div>
       <div><label for="tEstado">Estado</label><select id="tEstado"></select></div>
     </div>
     <label for="tDet">Detalle</label><textarea id="tDet" placeholder="Medidas, textos, referencias, dónde se publica"></textarea>
@@ -217,11 +229,11 @@ dialog::backdrop{background:#2B234099}
 <script>
 {
 const MARCAS = {'Creativity Group':'#92278F','Infinity Pharma':'#3E56B0','Innovate Pharma':'#0D8A62','Prodigy Lots':'#F79433','Comunicación interna':'#5A4BB8','Marca empleadora':'#D93B54','Otra':'#6E6785'};
-const TIPOS = ['Pieza gráfica','Mail','Pantalla','Presentación','Kit de marca','Redes','Video','Otro'];
+const TIPOS = ['Pieza gráfica','Mail','Pantalla','Presentación','Kit de marca','Video','Otro'];
 const ESTADOS = ['Pedido','En curso','En revisión','Hecho'];
 const SIG = ['Empezar ▶','A revisión ▶','Terminado ✓'];
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-let D = {tareas:[],checkins:[],objetivos:[],reportes:[],config:{},hoy:''};
+let D = {tareas:[],checkins:[],objetivos:[],reportes:[],config:{},foco:[],calidad:[],puntajes:[],esLider:false,hoy:''};
 let editando = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -251,7 +263,9 @@ function kpis() {
   const hechas = D.tareas.filter(t => (t.hechoEn||'').startsWith(m));
   const obj = D.objetivos.filter(o => o.mes === m && o.orden !== '0');
   const pct = obj.length ? Math.round(obj.filter(o => o.hecho).length / obj.length * 100) : 0;
+  const pj = (D.puntajes||[]).find(p => p.mes === m);
   $('kpis').innerHTML = [
+    ['Puntaje del mes', pj && pj.total != null ? pj.total : '—', pj && pj.total != null && pj.total < 60 ? 'bad' : ''],
     ['Objetivo del mes', obj.length ? pct+'%' : '—'],
     ['Abiertos', ab.length],
     ['Vencidos', ven.length, ven.length ? 'bad' : ''],
@@ -270,7 +284,7 @@ function tablero() {
       const late = e !== 'Hecho' && t.vence && t.vence < hoy();
       return `<div class="card${late?' late':''}">
         <h4>${t.objetivo ? '★ ' : ''}${esc(t.titulo)}</h4>
-        <div class="meta"><span class="chip" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span>${esc(t.tipo)} · ${esc(t.solicitante)}${t.prioridad==='Alta'?' · <b style="color:var(--red)">Alta</b>':''}</div>
+        <div class="meta"><span class="chip" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span>${esc(t.tipo)} · ${esc(t.solicitante)}${t.prioridad==='Alta'||t.prioridad==='Urgente'?' · <b style="color:var(--red)">'+esc(t.prioridad)+'</b>':''}</div>
         <div class="meta"><span class="due">${e==='Hecho' ? 'Hecho '+fecha(t.hechoEn) : 'Entrega '+fecha(t.vence)+(late?' · vencido':'')}</span></div>
         <div class="acts">
           <span><button class="ghost" data-mv="${esc(t.id)}" data-d="-1" ${i===0?'disabled':''} aria-label="Volver al estado anterior">◀</button><button class="ghost" data-ed="${esc(t.id)}">Editar</button></span>
@@ -295,7 +309,7 @@ function cuando(v) {
 function filaTarea(t, botones) {
   const [c, txt] = cuando(t.vence);
   return `<div class="tarea"><div><h4>${t.objetivo ? '★ ' : ''}${esc(t.titulo)}</h4>
-    <div class="meta"><span class="chip" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span><span class="tag ${c}">${txt}</span>${esc(t.solicitante)}${t.prioridad==='Alta'?' · <b style="color:var(--red)">Alta</b>':''}</div></div>
+    <div class="meta"><span class="chip" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span><span class="tag ${c}">${txt}</span>${esc(t.solicitante)}${t.prioridad==='Alta'||t.prioridad==='Urgente'?' · <b style="color:var(--red)">'+esc(t.prioridad)+'</b>':''}</div></div>
     <div class="btns">${botones}</div></div>`;
 }
 
@@ -318,6 +332,10 @@ function miDia() {
   const mr = mesReporteDefault(), rep = D.reportes.find(r => r.mes === mr);
   if (dia <= 5 && !(rep && rep.entregado)) al.push([dia >= 4 ? 'bad' : '', `El reporte de ${nomMes(mr)} vence el día 5.`, '<button data-ir="reporte">Armar reporte</button>']);
   if (curso.length > 2) al.push(['', `Tenés ${curso.length} cosas en curso. Terminá una antes de empezar otra.`, '']);
+  const foco = (D.foco||[]).find(f => f.fecha === h && f.ids);
+  if (dow > 0 && dow < 6 && !foco) al.unshift([new Date().getHours() >= 10 ? 'bad' : '', 'Elegí tu foco de hoy: de 1 a 3 tareas. Se carga antes de las 10.', '']);
+  focoHoy(foco, ab);
+  puntajeCard($('hPunt'), mesActual(), true);
   if (!al.length) al.push(['ok', 'Todo al día. Seguí con lo próximo de la lista.', '']);
   $('hAlerts').innerHTML = al.map(([c,t,b]) => `<div class="alert ${c}"><span>${t}</span>${b}</div>`).join('');
   $('hAhora').innerHTML = '<h3>Ahora estoy con</h3>' + (curso.length ? curso.map(t => filaTarea(t, `<button class="sec" data-to="${esc(t.id)}" data-e="En revisión">A revisión</button><button data-to="${esc(t.id)}" data-e="Hecho">Terminado</button>`)).join('')
@@ -340,6 +358,35 @@ function miDia() {
   }
   $('hFormUrl').value = D.config.url_formulario || '';
   $('hForm').classList.toggle('hide', !D.config.url_formulario);
+}
+
+function focoHoy(foco, ab) {
+  const el = $('hFoco');
+  if (foco && !el.dataset.cambiar) {
+    const ids = foco.ids.split(',');
+    const ts = ids.map(id => D.tareas.find(t => t.id === id)).filter(Boolean);
+    const hechas = ts.filter(t => ['En revisión','Hecho'].includes(t.estado)).length;
+    el.innerHTML = `<h3>Foco de hoy · ${hechas} de ${ts.length}</h3><p class="hint" style="margin-bottom:4px">Lo que te comprometiste a sacar hoy.</p>` +
+      ts.map(t => `<label>${['En revisión','Hecho'].includes(t.estado) ? '<span class="ok">✓</span>' : '<span>○</span>'} ${esc(t.titulo)}</label>`).join('') +
+      `<p style="margin:10px 0 0"><button class="ghost" id="fCambiar">Cambiar foco</button></p>`;
+    return;
+  }
+  const lista = ab.filter(t => t.estado !== 'En revisión').sort((a,b) => (a.vence||'9').localeCompare(b.vence||'9')).slice(0, 8);
+  const prev = foco ? foco.ids.split(',') : [];
+  el.innerHTML = `<h3>Foco de hoy</h3><p class="hint" style="margin-bottom:4px">Elegí de 1 a 3 tareas que vas a sacar hoy. Cuenta para tu puntaje.</p>` +
+    (lista.map(t => { const [c, txt] = cuando(t.vence); return `<label><input type="checkbox" value="${esc(t.id)}"${prev.includes(t.id)?' checked':''}> <span>${esc(t.titulo)} <span class="tag ${c}">${txt}</span></span></label>`; }).join('') || '<p class="hint">No hay pedidos abiertos. Cargá uno o trabajá en el objetivo del mes.</p>') +
+    (lista.length ? '<p style="margin:10px 0 0"><button id="fGuardar">Guardar foco</button></p>' : '');
+}
+
+function puntajeCard(el, m, corto) {
+  const p = (D.puntajes||[]).find(x => x.mes === m);
+  const NOM = {objetivo:'Objetivo del mes', aTiempo:'Entregas a tiempo', disciplina:'Disciplina', calidad:'Calidad'};
+  if (!p) { el.innerHTML = `<h3>Puntaje de ${nomMes(m)}</h3><p class="hint">El puntaje arranca a contar desde el ${fecha(D.config.inicio||'2027-01-04')}.</p>`; return; }
+  const ec = p.estado === 'Cumple' ? 'Cumple' : p.estado === 'En observación' ? 'obs' : 'No';
+  el.innerHTML = `<h3>${corto ? 'Tu puntaje de ' : 'Puntaje de '}${nomMes(m)}</h3>
+    <div class="score"><b>${p.total == null ? '—' : p.total}</b><span class="hint">de 100</span>${p.estado ? `<span class="est ${ec}">${p.estado}</span>` : ''}${p.provisorio ? '<span class="tag">provisorio</span>' : ''}</div>
+    ${Object.keys(NOM).map(k => { const x = p.partes[k]; return `<div class="parte"><div><span>${NOM[k]}</span><b>${x.pts == null ? '—' : x.pts} / ${x.max}</b></div><div class="barra"><i style="width:${x.pts == null ? 0 : x.pts/x.max*100}%"></i></div><span class="hint">${esc(x.det)}</span></div>`; }).join('')}
+    <p class="hint" style="margin-top:10px">80 o más cumple · 60 a 79 en observación · menos de 60 no cumple. Entregas a tiempo se mide con la fecha en que la mandás a revisión.</p>`;
 }
 
 function mesesDisponibles(extra) {
@@ -400,6 +447,16 @@ function reporte() {
   $('rStats').innerHTML = [[x.rec,'Pedidos recibidos'],[x.hechas,'Terminados'],[x.pct==null?'—':x.pct+'%','Entregados a tiempo'],[x.venc,'Fuera de fecha'],[x.obj==null?'—':x.obj+'%','Objetivo del mes']].map(([v,l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
   const max = Math.max(1, ...Object.values(x.porMarca));
   $('rMarcas').innerHTML = Object.keys(x.porMarca).length ? '<p class="hint">Terminados por marca</p>' + Object.entries(x.porMarca).sort((a,b) => b[1]-a[1]).map(([k,v]) => `<div class="row"><span>${esc(k)}</span><div><i style="width:${v/max*100}%;background:${MARCAS[k]||'#6E6785'}"></i></div><b>${v}</b></div>`).join('') : '';
+  puntajeCard($('rPunt'), m, false);
+  const cal = (D.calidad||[]).find(c => c.mes === m);
+  if (D.esLider) {
+    $('rPunt').insertAdjacentHTML('beforeend', `<form id="calForm" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><h3>Tu nota de calidad (solo la ves vos para cargar)</h3>
+      <div class="grid2"><div><label for="calNota">Nota del 1 al 5</label><select id="calNota">${[1,2,3,4,5].map(n => `<option${cal && +cal.nota===n?' selected':''}>${n}</option>`).join('')}</select></div>
+      <div><label for="calCom">Comentario para Thiago</label><input id="calCom" value="${esc(cal ? cal.comentario : '')}"></div></div>
+      <p><button type="submit">Guardar nota</button></p></form>`);
+  } else if (cal && cal.comentario) {
+    $('rPunt').insertAdjacentHTML('beforeend', `<p style="margin-top:10px"><b>Comentario de Gustavo:</b> ${esc(cal.comentario)}</p>`);
+  }
   if (sel.dataset.cargado !== m) {
     $('rLogros').value = r.logros||''; $('rPend').value = r.pendientes||''; $('rBloq').value = r.bloqueos||''; $('rProp').value = r.propuesta||'';
     sel.dataset.cargado = m;
@@ -487,6 +544,20 @@ $('rCopiar').onclick = () => {
 };
 function upsertRep(r) { const i = D.reportes.findIndex(x => x.mes === r.mes); if (i >= 0) D.reportes[i] = r; else D.reportes.push(r); reporte(); }
 $('nuevo2').onclick = () => abrir();
+$('hFoco').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'fCambiar') { $('hFoco').dataset.cambiar = '1'; miDia(); }
+  if (b.id === 'fGuardar') {
+    const ids = [...$('hFoco').querySelectorAll('input:checked')].map(i => i.value);
+    if (!ids.length) return msg('Elegí al menos una tarea');
+    if (ids.length > 3) return msg('Máximo 3 tareas');
+    call('guardarFoco', ids).then(f => { D.foco = (D.foco||[]).filter(x => x.fecha !== f.fecha).concat([f]); delete $('hFoco').dataset.cambiar; cargar(); msg('Foco guardado'); });
+  }
+};
+$('rPunt').onsubmit = e => {
+  e.preventDefault();
+  call('guardarCalidad', $('rMes').value, $('calNota').value, $('calCom').value).then(() => { cargar(); msg('Nota guardada'); });
+};
 $('v-hoy').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.ir) location.hash = '#' + b.dataset.ir;
@@ -499,14 +570,16 @@ const PASOS = [
   {sel:null, t:'Bienvenido a tu panel', x:'Acá organizás todo tu trabajo de diseño: los pedidos, el objetivo del mes, el check-in de los viernes y el reporte mensual. Te muestro cómo se usa en un minuto.'},
   {sel:'#nav a[data-v="hoy"]', v:'hoy', t:'Mi día', x:'Es lo primero que ves al entrar. Te dice qué hacer hoy, sin tener que pensar por dónde arrancar.'},
   {sel:'#hAlerts', v:'hoy', t:'Avisos', x:'Si hay algo vencido, si te toca el check-in o el reporte, aparece acá arriba en color. Si está en verde, estás al día.'},
+  {sel:'#hFoco', v:'hoy', t:'Foco de hoy', x:'Cada mañana, antes de las 10, elegís de 1 a 3 tareas que vas a sacar en el día. Si a las 10 no lo hiciste, te llega un mail. Suma a tu puntaje de disciplina.'},
   {sel:'#hAhora', v:'hoy', t:'Ahora estoy con', x:'Lo que estás haciendo en este momento. Máximo dos cosas a la vez. Cuando terminás, tocás "Terminado" o "A revisión" si espera aprobación.'},
   {sel:'#hProx', v:'hoy', t:'Lo próximo', x:'Tus pedidos pendientes, ordenados por fecha de entrega. Siempre arrancás por el de arriba: tocás "Empezar" y pasa a "Ahora estoy con".'},
-  {sel:'#hObj', v:'hoy', t:'Objetivo del mes', x:'El proyecto grande del mes y el próximo entregable con su fecha. Es lo que más pesa en tu evaluación.'},
+  {sel:'#hPunt', v:'hoy', t:'Tu puntaje del mes', x:'Sobre 100 puntos: objetivo del mes 40, entregas a tiempo 30, disciplina 15 (foco, check-ins y reporte) y calidad 15 (nota de Gustavo). 80 o más cumple; 60 a 79 en observación; menos de 60 no cumple.'},
+  {sel:'#hObj', v:'hoy', t:'Objetivo del mes', x:'El proyecto grande del mes y el próximo entregable con su fecha. Vale 40 de los 100 puntos.'},
   {sel:'#hForm', v:'hoy', t:'Pedidos por formulario', x:'Si alguien te pide algo por WhatsApp o en el pasillo, mandale este link. El pedido entra solo a tu tablero. Lo que no está en el tablero no existe.'},
   {sel:'#nav a[data-v="tablero"]', v:'tablero', t:'Tablero', x:'Todos los pedidos en cuatro columnas: Pedido, En curso, En revisión y Hecho. Con el botón violeta de cada tarjeta lo pasás al paso siguiente.'},
   {sel:'#nav a[data-v="objetivo"]', v:'objetivo', t:'Objetivo del mes', x:'La lista de entregables del objetivo. Tildás cada uno cuando lo cumplís y ves la hoja de ruta del año.'},
   {sel:'#nav a[data-v="checkin"]', v:'checkin', t:'Check-in de los viernes', x:'Tres líneas: qué hiciste, qué sigue y qué te frena. Te llega un recordatorio por mail los viernes a las 15.'},
-  {sel:'#nav a[data-v="reporte"]', v:'reporte', t:'Reporte mensual', x:'Del 1 al 5 de cada mes. Los números salen solos del tablero; vos completás logros, pendientes, bloqueos y propuesta, y tocás Entregar.'},
+  {sel:'#nav a[data-v="reporte"]', v:'reporte', t:'Reporte mensual', x:'Del 1 al 5 de cada mes. Los números y el puntaje salen solos; vos completás logros, pendientes, bloqueos y propuesta, y tocás Entregar. Entregarlo en fecha suma puntos.'},
   {sel:'#ayuda', v:'hoy', t:'¿Te perdiste?', x:'Tocá este botón cuando quieras para volver a ver el recorrido. ¡A trabajar!'}
 ];
 let paso = 0;
@@ -537,7 +610,7 @@ function mostrarPaso() {
 function tour(on) {
   $('tour').style.display = on ? 'block' : 'none';
   if (on) { paso = 0; mostrarPaso(); $('tourNext').focus(); }
-  else { try { localStorage.setItem('pd_tour_v1', '1'); } catch (e) {} location.hash = '#hoy'; }
+  else { try { localStorage.setItem('pd_tour_v2', '1'); } catch (e) {} location.hash = '#hoy'; }
 }
 $('tourNext').onclick = () => { if (paso < PASOS.length-1) { paso++; mostrarPaso(); } else tour(false); };
 $('tourPrev').onclick = () => { if (paso > 0) { paso--; mostrarPaso(); } };
@@ -548,7 +621,7 @@ addEventListener('keydown', e => { if ($('tour').style.display === 'block' && e.
 
 window.addEventListener('hashchange', vista);
 vista();
-cargar().then(() => { let visto = false; try { visto = localStorage.getItem('pd_tour_v1'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 400); });
+cargar().then(() => { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 400); });
 }
 </script>
 </body>
