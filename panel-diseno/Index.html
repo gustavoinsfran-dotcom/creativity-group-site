@@ -146,8 +146,8 @@ dialog::backdrop{background:#2B234099}
 #intro{position:fixed;inset:0;z-index:60;background:#2B2340F2;display:none;align-items:center;justify-content:center;padding:16px}
 #intro .box{background:#fff;border-radius:18px;padding:18px;width:min(920px,100%);box-shadow:0 10px 40px #0006}
 #intro h2{margin:0 0 4px;font-size:20px}#intro p{margin:0 0 12px;font-size:14px;color:var(--soft)}
-.vwrap{position:relative;width:100%;max-width:880px;margin:0 auto;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#2B2340}
-.vwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vwrap{position:relative;width:100%;max-width:880px;margin:0 auto;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+.vwrap iframe,.vwrap video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}
 #intro .pie{display:flex;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
 .reglas{margin:8px 0 0;padding-left:18px;font-size:14px}.reglas li{margin:4px 0}
 @media(max-width:600px){
@@ -235,7 +235,7 @@ dialog::backdrop{background:#2B234099}
     <div class="panel">
       <h2>Cómo se usa el panel</h2>
       <p class="hint">Video de 2 minutos. Si tenés dudas, volvé a mirarlo acá cuando quieras.</p>
-      <div class="vwrap"><iframe data-src="https://drive.google.com/file/d/189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div>
+      <div class="vwrap"><video class="vid" controls playsinline preload="none" poster="https://drive.google.com/thumbnail?id=189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo&amp;sz=w1280" data-src="https://drive.google.com/uc?export=download&amp;id=189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo" data-alt="https://drive.google.com/file/d/189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo/preview" title="Video tutorial del Panel de Diseño"></video></div>
       <p class="bar" style="margin-top:12px"><button type="button" class="sec" id="verTour">Ver el recorrido guiado</button></p>
     </div>
     <div class="panel">
@@ -294,7 +294,7 @@ dialog::backdrop{background:#2B234099}
   </form>
 </dialog>
 <div class="msg" id="msg"></div>
-<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><iframe id="introVid" data-src="https://drive.google.com/file/d/189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><video id="introVid" class="vid" controls playsinline preload="none" poster="https://drive.google.com/thumbnail?id=189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo&amp;sz=w1280" data-src="https://drive.google.com/uc?export=download&amp;id=189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo" data-alt="https://drive.google.com/file/d/189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo/preview" title="Video tutorial del Panel de Diseño"></video></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTit"><div class="hole" id="tourHole"></div><div class="tip" id="tourTip"><h3 id="tourTit"></h3><p id="tourTxt"></p><div class="pie"><button class="ghost" id="tourSkip">Saltar</button><span class="dots" id="tourDots"></span><span><button class="sec" id="tourPrev">Atrás</button> <button id="tourNext">Siguiente</button></span></div></div></div>
 <script>
 document.addEventListener('click', e => {
@@ -583,7 +583,7 @@ function vista() {
   const ok = ['hoy','tablero','objetivo','checkin','reporte','instrucciones'].includes(v) ? v : 'hoy';
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.id !== 'v-'+ok));
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === ok));
-  if (ok === 'instrucciones') document.querySelectorAll('#v-instrucciones iframe').forEach(f => { if (!f.src) f.src = f.dataset.src; });
+  if (ok === 'instrucciones') document.querySelectorAll('#v-instrucciones video').forEach(cargarVid);
 }
 
 opciones($('fMarca'), [], '');
@@ -726,7 +726,12 @@ vista();
 function intro(on) {
   const f = $('introVid');
   $('intro').style.display = on ? 'flex' : 'none';
-  if (on) { if (!f.src) f.src = f.dataset.src; $('introOk').focus(); } else f.removeAttribute('src');
+  if (on) { cargarVid(f); $('introOk').focus(); } else if (f.tagName === 'VIDEO') f.pause(); else f.removeAttribute('src');
+}
+function cargarVid(f) {
+  if (!f || f.tagName !== 'VIDEO' || f.getAttribute('src')) return;
+  f.onerror = () => { const i = document.createElement('iframe'); i.src = f.dataset.alt; i.allow = 'autoplay; fullscreen'; i.setAttribute('allowfullscreen', ''); if (f.id) i.id = f.id; f.parentNode.replaceChild(i, f); };
+  f.src = f.dataset.src;
 }
 function verTourSiFalta() { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 300); }
 $('introOk').onclick = () => { try { localStorage.setItem('pd_video_v3', '1'); } catch (e) {} intro(false); verTourSiFalta(); };
