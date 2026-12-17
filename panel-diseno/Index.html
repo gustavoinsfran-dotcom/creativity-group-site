@@ -235,7 +235,7 @@ dialog::backdrop{background:#2B234099}
     <div class="panel">
       <h2>Cómo se usa el panel</h2>
       <p class="hint">Video de 2 minutos. Si tenés dudas, volvé a mirarlo acá cuando quieras.</p>
-      <div class="vwrap"><iframe data-src="https://drive.google.com/file/d/1FGGcrtPc90Tbn59nrKsn5se43UPe5nVz/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div>
+      <div class="vwrap"><iframe data-src="https://drive.google.com/file/d/189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div>
       <p class="bar" style="margin-top:12px"><button type="button" class="sec" id="verTour">Ver el recorrido guiado</button></p>
     </div>
     <div class="panel">
@@ -294,7 +294,7 @@ dialog::backdrop{background:#2B234099}
   </form>
 </dialog>
 <div class="msg" id="msg"></div>
-<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><iframe id="introVid" data-src="https://drive.google.com/file/d/1FGGcrtPc90Tbn59nrKsn5se43UPe5nVz/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTit"><div class="box"><h2 id="introTit">Antes de empezar, mirá este video</h2><p>Son 2 minutos y te explica todo el panel. Después lo tenés siempre en la pestaña Instrucciones.</p><div class="vwrap"><iframe id="introVid" data-src="https://drive.google.com/file/d/189MiBO48Z2ahxiTI5u5c3aD1xWggSDFo/preview" allow="autoplay; fullscreen" allowfullscreen title="Video tutorial del Panel de Diseño"></iframe></div><div class="pie"><button class="ghost" id="introLuego">Verlo después</button><button id="introOk">Ya lo vi, empezar</button></div></div></div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTit"><div class="hole" id="tourHole"></div><div class="tip" id="tourTip"><h3 id="tourTit"></h3><p id="tourTxt"></p><div class="pie"><button class="ghost" id="tourSkip">Saltar</button><span class="dots" id="tourDots"></span><span><button class="sec" id="tourPrev">Atrás</button> <button id="tourNext">Siguiente</button></span></div></div></div>
 <script>
 document.addEventListener('click', e => {
@@ -729,10 +729,10 @@ function intro(on) {
   if (on) { if (!f.src) f.src = f.dataset.src; $('introOk').focus(); } else f.removeAttribute('src');
 }
 function verTourSiFalta() { let visto = false; try { visto = localStorage.getItem('pd_tour_v2'); } catch (e) {} if (!visto) setTimeout(() => tour(true), 300); }
-$('introOk').onclick = () => { try { localStorage.setItem('pd_video_v2', '1'); } catch (e) {} intro(false); verTourSiFalta(); };
+$('introOk').onclick = () => { try { localStorage.setItem('pd_video_v3', '1'); } catch (e) {} intro(false); verTourSiFalta(); };
 $('introLuego').onclick = () => { intro(false); verTourSiFalta(); };
 $('verTour').onclick = () => tour(true);
-cargar().then(() => { let vio = false; try { vio = localStorage.getItem('pd_video_v2'); } catch (e) {} if (!vio) setTimeout(() => intro(true), 300); else verTourSiFalta(); });
+cargar().then(() => { let vio = false; try { vio = localStorage.getItem('pd_video_v3'); } catch (e) {} if (!vio) setTimeout(() => intro(true), 300); else verTourSiFalta(); });
 }
 </script>
 </body>
