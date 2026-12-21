@@ -114,6 +114,12 @@ dialog::backdrop{background:#2B234099}
 #v-hoy .panel{border:0;border-radius:16px;box-shadow:0 1px 2px #2B234026,0 4px 14px #2B23400D}
 #v-hoy .panel h3::before{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;font-size:15px;flex:none;background:#F1EEF7}
 #hFoco h3::before{content:"🎯";background:#FFF6CC}#hAhora h3::before{content:"▶";background:#E3E8FA;color:#3E56B0}#hProx h3::before{content:"☰";background:#EEEBFB;color:#5A4BB8}
+#hCarga h3::before{content:"⏱";background:#E6F5F6;color:#0E8A96}
+.carga .barra{height:12px;background:var(--line);border-radius:8px;margin:10px 0 4px;overflow:hidden;position:relative}.carga .barra i{display:block;height:100%;background:var(--ok);border-radius:8px}.carga .barra.sub i{background:var(--orange)}
+.carga .num{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.carga .num b{font-size:30px;line-height:1}
+.carga ul{margin:8px 0 0;padding:0;list-style:none;font-size:13px}.carga li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.card .bd.dv{background:#F1EEF7;color:var(--ink)}.card .bd.dv.alto{background:var(--red);color:#fff}
+.tabla{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.tabla th,.tabla td{text-align:left;padding:6px 8px;border-top:1px solid var(--line)}.tabla th{color:var(--soft);font-weight:600}.tabla td.r{color:var(--red);font-weight:700}
 #hPunt h3::before{content:"★";background:#F7E8F7;color:#92278F}#hObj h3::before{content:"🏁"}#hForm h3::before{content:"💬";background:#E6F5F6}
 .tarea{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;margin-top:8px;background:#F6F3FC;border-radius:12px;border-left:4px solid var(--mc,#7B6CD9)}
 .tarea h4{margin:0;font-size:15px;line-height:1.3}
@@ -187,6 +193,7 @@ dialog::backdrop{background:#2B234099}
         <div class="panel" id="hProx"></div>
       </div>
       <div>
+        <div class="panel carga" id="hCarga"></div>
         <div class="panel" id="hPunt"></div>
         <div class="panel" id="hObj"></div>
         <div class="panel" id="hForm">
@@ -258,6 +265,7 @@ dialog::backdrop{background:#2B234099}
       <div id="rMarcas"></div>
     </div>
     <div class="panel" id="rPunt"></div>
+    <div class="panel" id="rCarga"></div>
     <div class="panel">
       <form id="rForm">
         <div class="grid2">
@@ -309,8 +317,41 @@ const TIPOS = ['Pieza gráfica','Mail','Pantalla','Presentación','Kit de marca'
 const ESTADOS = ['Pedido','En curso','En revisión','Hecho'];
 const SIG = ['Empezar ▶','A revisión ▶','Terminado ✓'];
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-let D = {tareas:[],checkins:[],objetivos:[],reportes:[],config:{},foco:[],calidad:[],puntajes:[],esLider:false,hoy:''};
+let D = {tareas:[],checkins:[],objetivos:[],reportes:[],config:{},foco:[],calidad:[],puntajes:[],carga:[],esLider:false,hoy:''};
 let editando = null;
+const ESTD = {'Pieza gráfica':45,'Mail':90,'Pantalla':60,'Presentación':180,'Kit de marca':480,'Video':240,'Otro':60};
+const estd = tipo => { const v = +D.config['min_' + tipo]; return v > 0 ? v : (ESTD[tipo] || 60); };
+const cargaMin = () => (+D.config.carga_min_horas > 0 ? +D.config.carga_min_horas : 5) * 60;
+const hm = m => { m = Math.round(m); if (m < 60) return m + ' min'; const h = Math.floor(m/60), r = m % 60; return h + ' h' + (r ? ' ' + r : ''); };
+function minHab(a, b) {
+  // minutos hábiles (lunes a viernes, 9 a 18) entre dos momentos "yyyy-MM-ddTHH:mm"
+  if (!a) return null;
+  let x = new Date(a.length > 10 ? a : a + 'T09:00'), y = b ? new Date(b) : new Date();
+  if (isNaN(x) || isNaN(y) || y <= x) return 0;
+  let tot = 0; const d = new Date(x); d.setHours(0,0,0,0);
+  while (d <= y) {
+    const w = d.getDay();
+    if (w > 0 && w < 6) {
+      const ini = new Date(d); ini.setHours(9,0,0,0); const fin = new Date(d); fin.setHours(18,0,0,0);
+      const s = Math.max(ini, x), e = Math.min(fin, y);
+      if (e > s) tot += (e - s) / 6e4;
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  return tot;
+}
+function desvio(t) {
+  if (!t.enCursoTs) return null;
+  const fin = t.revisionTs || (t.estado === 'En curso' ? null : t.enCursoTs);
+  const real = minHab(t.enCursoTs, fin), st = estd(t.tipo);
+  return {real, st, x: st ? real / st : 0, abierta: !t.revisionTs && t.estado === 'En curso'};
+}
+function cargaHoy() {
+  const h = hoy(), f = (D.foco||[]).find(x => x.fecha === h && x.ids), ids = f ? f.ids.split(',') : [];
+  const ts = D.tareas.filter(t => t.estado === 'En curso' || (ids.includes(t.id) && t.estado === 'Pedido'));
+  const min = ts.reduce((a,t) => a + estd(t.tipo), 0);
+  return {ts, min, enCurso: ts.filter(t => t.estado === 'En curso').length, sub: min < cargaMin()};
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hoyLocal = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
@@ -371,7 +412,7 @@ function tablero() {
       return `<div class="card${late?' late':''}" draggable="true" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.titulo)}">
         <div class="labels"><span class="lb" style="background:${MARCAS[t.marca]||'#6E6785'}">${esc(t.marca)}</span>${urg?`<span class="lb" style="background:var(--red)">${esc(t.prioridad)}</span>`:''}${t.objetivo?'<span class="lb" style="background:#F4D816;color:#2B2340">Objetivo</span>':''}</div>
         <h4>${esc(t.titulo)}</h4>
-        <div class="badges"><span class="bd ${c}">${txt}</span><span>${esc(t.tipo)}</span>${t.detalle?'<span title="Tiene detalle">☰</span>':''}<span class="ava${esGus(t)?' gus':''}" title="${esc(t.solicitante)}${esGus(t)?' · pedido de Gustavo':' · por formulario'}">${esc(inic(t.solicitante))}</span></div>
+        <div class="badges"><span class="bd ${c}">${txt}</span><span>${esc(t.tipo)}</span>${tiempoBadge(t, e)}${t.detalle?'<span title="Tiene detalle">☰</span>':''}<span class="ava${esGus(t)?' gus':''}" title="${esc(t.solicitante)}${esGus(t)?' · pedido de Gustavo':' · por formulario'}">${esc(inic(t.solicitante))}</span></div>
         ${i<3 || i>0 ? `<div class="mov">${i>0?`<button class="back" data-mv="${esc(t.id)}" data-d="-1" aria-label="Volver a ${ESTADOS[i-1]}">◀</button>`:''}${i<3?`<button class="next" data-mv="${esc(t.id)}" data-d="1">${SIG[i]}</button>`:''}</div>` : ''}
         </div>`;
     }).join('') || `<div class="vacio">${VACIOS[e]}</div>`}</div>${i===0?`<button class="add" data-add="1">${lbl}</button>`:''}</div>`;
@@ -379,6 +420,15 @@ function tablero() {
   const enCurso = D.tareas.filter(t => t.estado === 'En curso').length;
   $('wip').classList.toggle('hide', enCurso <= 2);
   $('wip').textContent = `Tenés ${enCurso} pedidos en curso. Terminá o pasá a revisión alguno antes de empezar otro: máximo 2 a la vez.`;
+}
+
+function tiempoBadge(t, e) {
+  const st = estd(t.tipo);
+  const d = e === 'Pedido' ? null : desvio(t);
+  if (!d) return `<span class="bd dv" title="Tiempo estándar para ${esc(t.tipo)}">⏱ ~${hm(st)}</span>`;
+  const alto = d.x >= 2;
+  const txt = d.abierta ? `Lleva ${hm(d.real)} · est. ${hm(st)}` : `${hm(d.real)} · est. ${hm(st)}`;
+  return `<span class="bd dv${alto?' alto':''}" title="Tiempo hábil real desde que pasó a En curso, contra el estándar del tipo de pieza">⏱ ${txt}</span>`;
 }
 
 function cuando(v) {
@@ -421,6 +471,7 @@ function miDia() {
   if (dow > 0 && dow < 6 && !foco) al.unshift([new Date().getHours() >= 10 ? 'bad' : '', 'Elegí tu foco de hoy: de 1 a 3 tareas. Se carga antes de las 10.', '']);
   focoHoy(foco, ab);
   puntajeCard($('hPunt'), mesActual(), true);
+  cargaCard();
   if (!al.length) al.push(['ok', 'Todo al día. Seguí con lo próximo de la lista.', '']);
   $('hAlerts').innerHTML = al.map(([c,t,b]) => `<div class="alert ${c}"><span>${t}</span>${b}</div>`).join('');
   $('hAhora').innerHTML = '<h3>Ahora estoy con</h3>' + (curso.length ? curso.map(t => filaTarea(t, `<button class="sec" data-to="${esc(t.id)}" data-e="En revisión">A revisión</button><button data-to="${esc(t.id)}" data-e="Hecho">Terminado</button>`)).join('')
@@ -443,6 +494,16 @@ function miDia() {
   }
   $('hFormUrl').value = D.config.url_formulario || '';
   $('hForm').classList.toggle('hide', !D.config.url_formulario);
+}
+
+function cargaCard() {
+  const k = cargaHoy(), obj = cargaMin(), pct = Math.min(100, Math.round(k.min / obj * 100));
+  $('hCarga').innerHTML = `<h3>Carga de hoy</h3><p class="hint">Suma el tiempo estándar de lo que está en curso y de tu foco. Un día completo tiene al menos ${hm(obj)}.</p>
+    <div class="num"><b>${hm(k.min)}</b>${k.sub ? '<span class="est obs">Día subcargado</span>' : '<span class="est Cumple">Día con carga</span>'}</div>
+    <div class="barra${k.sub?' sub':''}"><i style="width:${pct}%"></i></div>
+    ${k.ts.length ? '<ul>' + k.ts.map(t => `<li><span>${esc(t.titulo)}</span><span>~${hm(estd(t.tipo))}</span></li>`).join('') + '</ul>'
+      : '<p class="hint">No hay nada en curso ni en el foco. Elegí qué vas a hacer hoy.</p>'}
+    ${k.sub && k.ts.length ? '<p class="hint" style="margin-top:8px">Sumá otra tarea al foco o adelantá algo del objetivo del mes.</p>' : ''}`;
 }
 
 function focoHoy(foco, ab) {
@@ -534,6 +595,7 @@ function reporte() {
   const max = Math.max(1, ...Object.values(x.porMarca));
   $('rMarcas').innerHTML = Object.keys(x.porMarca).length ? '<p class="hint">Terminados por marca</p>' + Object.entries(x.porMarca).sort((a,b) => b[1]-a[1]).map(([k,v]) => `<div class="row"><span>${esc(k)}</span><div><i style="width:${v/max*100}%;background:${MARCAS[k]||'#6E6785'}"></i></div><b>${v}</b></div>`).join('') : '';
   puntajeCard($('rPunt'), m, false);
+  cargaReporte(m);
   const cal = (D.calidad||[]).find(c => c.mes === m);
   if (D.esLider) {
     $('rPunt').insertAdjacentHTML('beforeend', `<form id="calForm" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><h3>Tu nota de calidad (solo la ves vos para cargar)</h3>
@@ -547,6 +609,19 @@ function reporte() {
     $('rLogros').value = r.logros||''; $('rPend').value = r.pendientes||''; $('rBloq').value = r.bloqueos||''; $('rProp').value = r.propuesta||'';
     sel.dataset.cargado = m;
   }
+}
+
+function cargaReporte(m) {
+  const dias = (D.carga||[]).filter(c => c.fecha.slice(0,7) === m).sort((a,b) => a.fecha.localeCompare(b.fecha));
+  const sub = dias.filter(c => c.subcargado === 'sí').length, nada = dias.filter(c => c.sinNada === 'sí').length;
+  const prom = dias.length ? dias.reduce((a,c) => a + (+c.minutos||0), 0) / dias.length : null;
+  const ts = D.tareas.filter(t => t.revisionTs && t.revisionTs.slice(0,7) === m && t.enCursoTs).map(t => Object.assign({t}, desvio(t))).filter(x => x.real != null);
+  const altos = ts.filter(x => x.x >= 2).sort((a,b) => b.x - a.x);
+  const realTot = ts.reduce((a,x) => a + x.real, 0), stTot = ts.reduce((a,x) => a + x.st, 0);
+  $('rCarga').innerHTML = `<h3>Carga y desvíos</h3><p class="hint">Solo medición, no suma al puntaje. La carga se registra cada día hábil a las 10 y el desvío compara el tiempo hábil real (de En curso a En revisión) con el estándar de cada tipo de pieza.</p>
+    <div class="stats">${[[dias.length,'Días medidos'],[prom==null?'—':hm(prom),'Carga promedio a las 10'],[sub,'Días subcargados'],[nada,'Días sin nada en curso'],[stTot?Math.round(realTot/stTot*100)+'%':'—','Tiempo real vs. estándar']].map(([v,l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${altos.length ? '<p class="hint" style="margin-top:12px">Tareas que tardaron el doble o más del estándar</p><table class="tabla"><tr><th>Tarea</th><th>Tipo</th><th>Real</th><th>Estándar</th></tr>' + altos.map(x => `<tr><td>${esc(x.t.titulo)}</td><td>${esc(x.t.tipo)}</td><td class="r">${hm(x.real)}</td><td>${hm(x.st)}</td></tr>`).join('') + '</table>' : ''}
+    <p class="hint" style="margin-top:10px">Estándar por tipo: ${Object.keys(ESTD).map(k => esc(k) + ' ' + hm(estd(k))).join(' · ')}.${D.esLider ? ' Lo cambiás en la hoja Config de la planilla (filas min_…, en minutos).' : ''}</p>`;
 }
 
 function datosReporte() {
